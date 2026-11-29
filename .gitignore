@@ -13,6 +13,9 @@ sessions/
 # Strumenti scaricati (cloudflared ecc.)
 tools/
 
+# Laboratorio TAK: binari e runtime, mai in produzione
+lab/tak-civ/cache/
+
 # Estensioni (artefatti di build)
 apps/**/.store-staging/
 apps/**/*-chrome-store.zip

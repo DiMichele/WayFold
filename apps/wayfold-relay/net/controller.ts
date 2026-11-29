@@ -4,6 +4,8 @@ import { Modem, type HelperStatus, type ModemErrorKind, type ModemSnapshot } fro
 import { LocalLink, type Role } from "./link.ts";
 import { NET_CHANNEL, type NetBroadcast } from "./channel.ts";
 import { syncDesk } from "./live.ts";
+import { isCotGatewayActive } from "../tak/lab.ts";
+import { bindOpticalSender } from "../tak/panel.ts";
 
 const ROLE_KEY = "wf-net-role";
 const GRID_KEY = "wf-net-grid";
@@ -130,6 +132,7 @@ async function listCameras(): Promise<void> {
 }
 
 function closeLink(): void {
+  bindOpticalSender(null);
   link?.close();
   link = null;
   modem?.useLink(null);
@@ -183,8 +186,10 @@ async function start(): Promise<void> {
   const m = ensureModem();
   closeLink();
   link = new LocalLink(role, DEVICE_NAME, wispUrl());
+  bindOpticalSender((frame) => link?.sendCot(frame) ?? false);
   m.useLink(link);
-  if (role === "join") void serveBrowsing(link);
+  if (isCotGatewayActive()) link.suspendIp();
+  else if (role === "join") void serveBrowsing(link);
   else probeEgress(link);
   await m.start();
   if (!m.isRunning) closeLink();
@@ -292,7 +297,7 @@ function render(): void {
   el("net-code-value")!.textContent = view.code;
   renderActions(view.actions);
 
-  el("net-browse")!.hidden = !(running && role === "join");
+  el("net-browse")!.hidden = !(running && role === "join" && !isCotGatewayActive());
 
   const err = errorText();
   el("net-error")!.hidden = !err;
@@ -370,6 +375,7 @@ function wireOnce(): void {
     if (btn?.dataset.netAction) modem?.action(btn.dataset.netAction);
   });
   el("net-open-browse")?.addEventListener("click", () => {
+    if (isCotGatewayActive()) return;
     // A separate window: as a tab it would hide this page, and a hidden page stops painting QR codes.
     const w = Math.round(screen.availWidth * 0.8);
     const h = Math.round(screen.availHeight * 0.85);
@@ -379,6 +385,10 @@ function wireOnce(): void {
       return;
     }
     window.open(BROWSE_URL, "wf-browse", features);
+  });
+  window.addEventListener("wf-tak", () => {
+    if (isCotGatewayActive()) link?.suspendIp();
+    render();
   });
   window.addEventListener("pagehide", () => broadcast({ t: "gone" }));
   onLangChange(() => {

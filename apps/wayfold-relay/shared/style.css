@@ -2962,6 +2962,44 @@ body.role-net .app-shell {
   font-size: 15px;
   line-height: 1.4;
 }
+.tak-log {
+  margin: 8px 0 0;
+  max-height: 8rem;
+  overflow: auto;
+  font: 12px/1.4 ui-monospace, monospace;
+  white-space: pre-wrap;
+}
+.tak-sim {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.tak-interval {
+  display: grid;
+  gap: 4px;
+  max-width: 12rem;
+}
+.tak-row {
+  display: grid;
+  grid-template-columns: 1.1fr 1.2fr 0.9fr 0.9fr 0.7fr 0.6fr auto;
+  gap: 6px;
+  align-items: end;
+}
+.tak-row input {
+  width: 100%;
+  min-width: 0;
+}
+.tak-on {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding-bottom: 8px;
+}
+@media (max-width: 800px) {
+  .tak-row {
+    grid-template-columns: 1fr 1fr;
+  }
+}
 .diode-chat li.is-mine {
   align-self: flex-end;
   border-radius: 12px 12px 4px 12px;

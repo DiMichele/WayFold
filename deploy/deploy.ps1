@@ -66,6 +66,7 @@ function Deploy-Full {
         --exclude=photos `
         --exclude=.git `
         --exclude=tools `
+        --exclude=lab `
         --exclude=db.json `
         --exclude=db.json.tmp `
         -C $ProjectRoot .

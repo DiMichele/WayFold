@@ -28,6 +28,9 @@ import type { Quad } from "../receive/decode-core.ts";
 import { ScreenWake, currentPolicy, el, formatBytes, logEvent, showBanner } from "./common.ts";
 import { decodeLiveRecord, isLiveMime, isNewerLive, type LiveRecord } from "./live.ts";
 import { acceptVideoPacket, renderVideoStats, resetVideoPlayback } from "./video-rx.ts";
+import { COT_MIME } from "../tak/diode-adapter.ts";
+import { acceptLabXml, noteCotMeasured } from "../tak/lab.ts";
+import { paintTakPanels } from "../tak/panel.ts";
 import { isVideoMime } from "./video-wire.ts";
 import { checkPolicy } from "./policy.ts";
 
@@ -221,6 +224,28 @@ async function complete(session: OpenSession, payload: Uint8Array): Promise<void
   }
   if (isVideoMime(parsed.mime)) {
     acceptVideoPacket(parsed.file);
+    return;
+  }
+  if (parsed.mime.split(";")[0]!.trim().toLowerCase() === COT_MIME) {
+    let xml = "";
+    try {
+      xml = new TextDecoder("utf-8", { fatal: true }).decode(parsed.file);
+    } catch {
+      counts.rejected++;
+      renderStats();
+      return;
+    }
+    const verdict = acceptLabXml(xml, "in");
+    if (!verdict.ok) {
+      counts.rejected++;
+      paintTakPanels();
+      renderStats();
+      return;
+    }
+    counts.received++;
+    noteCotMeasured(parsed.file.length, Number(seconds) || 0);
+    paintTakPanels(verdict.event.uid);
+    renderStats();
     return;
   }
   const policy = currentPolicy();

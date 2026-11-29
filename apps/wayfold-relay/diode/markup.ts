@@ -1,3 +1,5 @@
+import { takPanelHtml } from "../tak/panel.ts";
+
 // The three HTML shells (index, send, receive) share one SPA; the Diode view
 // is injected here so it exists in every shell without a fourth copy of the markup.
 const VIEW = `
@@ -28,6 +30,9 @@ const VIEW = `
           </button>
           <button type="button" class="diode-pay-btn" role="tab" data-diode-pay="video" aria-selected="false">
             <span data-i18n="diode.video.title">Video</span>
+          </button>
+          <button type="button" class="diode-pay-btn" role="tab" data-diode-pay="tak" aria-selected="false">
+            <span data-i18n="diode.pay.tak">TAK</span>
           </button>
         </div>
 
@@ -70,6 +75,7 @@ const VIEW = `
             </div>
           </div>
         </section>
+        ${takPanelHtml("diode")}
       </div>
 
       <section class="diode-block diode-screen">

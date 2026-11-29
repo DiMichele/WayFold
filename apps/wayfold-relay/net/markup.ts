@@ -1,3 +1,5 @@
+import { takPanelHtml } from "../tak/panel.ts";
+
 // Injected like the Diode view, so the three HTML shells share one copy.
 const VIEW = `
 <section id="view-net" class="view view-net" hidden>
@@ -57,6 +59,9 @@ const VIEW = `
         <button type="button" class="diode-pay-btn" role="tab" data-net-pay="video" aria-selected="false">
           <span data-i18n="diode.video.title">Video</span>
         </button>
+        <button type="button" class="diode-pay-btn" role="tab" data-net-pay="tak" aria-selected="false">
+          <span data-i18n="diode.pay.tak">TAK</span>
+        </button>
       </div>
       <section class="diode-block" data-net-panel="chat">
         <form class="diode-live-form" id="net-live-form" autocomplete="off">
@@ -97,6 +102,7 @@ const VIEW = `
           <p class="diode-video-wait" id="net-video-wait" data-i18n="diode.video.waiting"></p>
         </div>
       </section>
+      ${takPanelHtml("net")}
     </div>
 
     <div class="diode-screen-bar net-tools">

@@ -1,0 +1,179 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import { DEFAULT_ALLOW, isHostileType, normalizeAllow } from "../tak/allowlist.ts";
+import { packEnvelope, parseEnvelope } from "../shared/envelope.ts";
+import { packCotEnvelope, readCotEnvelope } from "../tak/diode-adapter.ts";
+import { LAB_UID, serializeEvent, syntheticXml } from "../tak/event.ts";
+import { CotDeframer, packFrame, unpackFrame } from "../tak/frame.ts";
+import { admitHost, opensIpSocket } from "../tak/gate.ts";
+import { acceptLabXml, createLabState } from "../tak/lab.ts";
+import { validateCot, validateCotBytes } from "../tak/validate.ts";
+
+const NOW = Date.parse("2026-11-28T18:00:00Z");
+const fixtures = JSON.parse(readFileSync(new URL("../tak/fixtures/synthetic-events.json", import.meta.url), "utf8"));
+
+test("synthetic laboratory event passes and hostile or malformed events do not", () => {
+  const state = createLabState();
+  const xml = syntheticXml(NOW);
+  assert.match(xml, /hae="0" ce="9999999" le="9999999"/);
+  const ok = acceptLabXml(xml, "out", NOW, state);
+  assert.equal(ok.ok, true);
+  if (ok.ok) assert.equal(ok.event.uid, LAB_UID);
+  assert.equal(state.acceptedOut, 1);
+
+  for (const fixture of fixtures.cases) {
+    const verdict = validateCot(fixture.xml, { now: NOW, allow: DEFAULT_ALLOW });
+    assert.equal(verdict.ok, fixture.expect === "accept", fixture.name);
+    if (!verdict.ok) assert.equal(verdict.reason, fixture.expect, fixture.name);
+  }
+});
+
+test("protobuf magic, oversize payload and rate limit are rejected", () => {
+  const proto = validateCotBytes(Uint8Array.of(0xbf, 0x01, 0xbf), { now: NOW, allow: DEFAULT_ALLOW });
+  assert.equal(proto.ok, false);
+  if (!proto.ok) assert.equal(proto.reason, "protobuf");
+
+  const huge = validateCot("x".repeat(1537), { now: NOW, allow: DEFAULT_ALLOW });
+  assert.equal(huge.ok, false);
+  if (!huge.ok) assert.equal(huge.reason, "size");
+
+  const state = createLabState();
+  assert.equal(acceptLabXml(syntheticXml(NOW, "lab-marker-01"), "in", NOW, state).ok, true);
+  assert.equal(acceptLabXml(syntheticXml(NOW, "lab-marker-02"), "in", NOW, state).ok, true);
+  const limited = acceptLabXml(syntheticXml(NOW, "lab-marker-03"), "in", NOW, state);
+  assert.equal(limited.ok, false);
+  if (!limited.ok) assert.equal(limited.reason, "rate");
+});
+
+test("frame round trip stays inside one optical payload and drops a bad magic", () => {
+  const frame = packFrame(syntheticXml(NOW));
+  assert.ok(frame.length <= 1536 + 8);
+  const unpacked = unpackFrame(frame);
+  assert.equal(unpacked.ok, true);
+  const stream = new CotDeframer();
+  const parts = stream.push(frame.subarray(0, 4)).concat(stream.push(frame.subarray(4)));
+  assert.equal(parts.length, 1);
+  assert.equal(parts[0].ok, true);
+  const bad = new CotDeframer();
+  const rejected = bad.push(Uint8Array.of(0xbf, 0x00));
+  assert.equal(rejected[0].reason, "protobuf");
+});
+
+test("diode envelope carries the event one way and the receiver checks it again", async () => {
+  const tx = createLabState();
+  const rx = createLabState();
+  const bytes = await packCotEnvelope(syntheticXml(NOW), NOW, tx);
+  const back = await readCotEnvelope(bytes, NOW, rx);
+  assert.equal(back.ok, true);
+  const broken = bytes.slice();
+  broken[30] ^= 0xff;
+  const dropped = await readCotEnvelope(broken, NOW, rx);
+  assert.equal(dropped.ok, false);
+});
+
+test("expired, duplicate and invalid events are rejected", () => {
+  const state = createLabState();
+  const fresh = syntheticXml(NOW, "lab-marker-01");
+  assert.equal(acceptLabXml(fresh, "in", NOW, state).ok, true);
+  const again = acceptLabXml(fresh, "in", NOW, state);
+  assert.equal(again.ok, false);
+  if (!again.ok) assert.equal(again.reason, "duplicate");
+
+  const expiredAt = NOW + 60_000;
+  const expired = syntheticXml(NOW, "lab-marker-09").replace(
+    "stale=\"2026-11-28T18:05:00Z\"",
+    "stale=\"2026-11-28T18:00:30Z\"",
+  );
+  const stale = acceptLabXml(expired, "in", expiredAt, state);
+  assert.equal(stale.ok, false);
+  if (!stale.ok) assert.equal(stale.reason, "stale");
+
+  const invalid = acceptLabXml("<event/>", "in", NOW, state);
+  assert.equal(invalid.ok, false);
+  if (!invalid.ok) assert.notEqual(invalid.reason, "accepted");
+});
+
+test("a later timestamp for the same uid is a new point, an older one still in window is kept", () => {
+  const state = createLabState();
+  const newer = syntheticXml(NOW, "lab-marker-04");
+  const older = syntheticXml(NOW - 60_000, "lab-marker-04");
+  assert.equal(acceptLabXml(newer, "in", NOW, state).ok, true);
+  const back = acceptLabXml(older, "in", NOW, state);
+  assert.equal(back.ok, true);
+  if (back.ok) assert.equal(back.event.time, "2026-11-28T17:59:00Z");
+  assert.equal(state.reconstructed, 2);
+  const replay = acceptLabXml(older, "in", NOW, state);
+  assert.equal(replay.ok, false);
+  if (!replay.ok) assert.equal(replay.reason, "duplicate");
+});
+
+test("the bridge admits only cot while the gateway is on and never opens a socket for it", () => {
+  assert.equal(admitHost("cot", true), "cot");
+  assert.equal(admitHost("wisp", true), "deny");
+  assert.equal(admitHost("desk", true), "deny");
+  assert.equal(admitHost("cot", false), "deny");
+  assert.equal(admitHost("wisp", false), "wisp");
+  assert.equal(opensIpSocket("cot", true), false);
+  assert.equal(opensIpSocket("wisp", true), false);
+  assert.equal(opensIpSocket("wisp", false), true);
+  assert.equal(isHostileType("a-h-G"), true);
+  assert.deepEqual(normalizeAllow(["a-h-G", "b-m-p"]), ["b-m-p"]);
+  assert.deepEqual([...DEFAULT_ALLOW], ["b-m-p", "a-f-G", "a-n-G"]);
+});
+
+test("authorized hae, ce and le survive validation and the diode envelope", async () => {
+  const xml = syntheticXml(NOW)
+    .replace('hae="0"', 'hae="12.5"')
+    .replace('ce="9999999"', 'ce="3.25"')
+    .replace('le="9999999"', 'le="4"');
+  const verdict = validateCot(xml, { now: NOW, allow: DEFAULT_ALLOW });
+  assert.equal(verdict.ok, true);
+  if (!verdict.ok) return;
+  assert.equal(verdict.event.hae, 12.5);
+  assert.equal(verdict.event.ce, 3.25);
+  assert.equal(verdict.event.le, 4);
+  assert.equal(verdict.event.lat, 0.1);
+  assert.equal(verdict.event.lon, 0.1);
+  const again = serializeEvent(verdict.event);
+  assert.match(again, /hae="12.5"/);
+  assert.match(again, /ce="3.25"/);
+  assert.match(again, /le="4"/);
+  const bytes = await packCotEnvelope(xml, NOW, createLabState());
+  const parsed = await parseEnvelope(bytes);
+  assert.ok(parsed);
+  assert.match(new TextDecoder().decode(parsed.file), /hae="12.5" ce="3.25" le="4"/);
+  const back = await readCotEnvelope(bytes, NOW, createLabState());
+  assert.equal(back.ok, true);
+  if (!back.ok) return;
+  assert.equal(back.event.hae, 12.5);
+  assert.equal(back.event.ce, 3.25);
+  assert.equal(back.event.le, 4);
+});
+
+test("the receiver drops a hostile payload packed into a well-formed envelope", async () => {
+  const hostile = fixtures.cases.find((item) => item.name === "hostile");
+  assert.ok(hostile);
+  const packed = await packEnvelope(new TextEncoder().encode(hostile.xml), "lab-event.cot", "application/x-wf-cot");
+  const rx = createLabState();
+  const verdict = await readCotEnvelope(packed.bytes, NOW, rx);
+  assert.equal(verdict.ok, false);
+  if (!verdict.ok) assert.equal(verdict.reason, "hostile");
+  assert.equal(rx.acceptedIn, 0);
+  assert.equal(rx.acceptedOut, 0);
+});
+
+test("a point without altitude leaves those fields unset, and invalid utf-8 never parses", () => {
+  const plain = fixtures.cases.find((item) => item.name === "friendly-ground");
+  assert.ok(plain);
+  const verdict = validateCot(plain.xml, { now: NOW, allow: DEFAULT_ALLOW });
+  assert.equal(verdict.ok, true);
+  if (verdict.ok) {
+    assert.equal(verdict.event.hae, undefined);
+    assert.equal(verdict.event.ce, undefined);
+    assert.equal(verdict.event.le, undefined);
+  }
+  const broken = validateCotBytes(Uint8Array.of(0xff, 0xfe, 0xfd), { now: NOW, allow: DEFAULT_ALLOW });
+  assert.equal(broken.ok, false);
+  if (!broken.ok) assert.equal(broken.reason, "encoding");
+});

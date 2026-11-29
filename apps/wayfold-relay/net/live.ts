@@ -8,6 +8,8 @@ import {
   encodeConfigPacket,
   splitVideoChunk,
 } from "../diode/video-wire.ts";
+import { isCotGatewayActive } from "../tak/lab.ts";
+import { mountTakPanel } from "../tak/panel.ts";
 import type { LocalLink } from "./link.ts";
 
 const CHAT = 1;
@@ -18,7 +20,7 @@ const MAX_FILE = 2 * 1024 * 1024;
 const PAY_KEY = "wf-net-pay";
 const FPS_KEY = "wf-net-video-fps";
 
-type Pay = "chat" | "file" | "video";
+type Pay = "chat" | "file" | "video" | "tak";
 
 let link: LocalLink | null = null;
 let wired = false;
@@ -352,11 +354,12 @@ function wire(): void {
       return null;
     }
   })();
-  setPay(saved === "file" || saved === "video" ? saved : "chat");
+  setPay(saved === "file" || saved === "video" || saved === "tak" ? saved : "chat");
+  mountTakPanel("net");
   document.querySelectorAll<HTMLButtonElement>("[data-net-pay]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const next = btn.dataset.netPay;
-      if (next === "chat" || next === "file" || next === "video") setPay(next);
+      if (next === "chat" || next === "file" || next === "video" || next === "tak") setPay(next);
     });
   });
   const fps = el<HTMLSelectElement>("net-video-fps");
@@ -411,7 +414,10 @@ export function syncDesk(next: LocalLink | null, up: boolean): void {
   }
   link?.setDeskReceiver(onDesk);
   if (link) link.onDeskReady = flush;
-  if (up && link?.role === "join") void link.ensureDesk();
+  if (up && link?.role === "join") {
+    if (isCotGatewayActive()) void link.ensureCot();
+    else void link.ensureDesk();
+  }
   if (!up) {
     stopVideo();
     showNow("");

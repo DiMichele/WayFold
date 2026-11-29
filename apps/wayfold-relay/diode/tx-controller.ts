@@ -1,5 +1,8 @@
 import QRCode from "qrcode";
 import { fileMime, packEnvelope } from "../shared/envelope.ts";
+import { COT_FILENAME, COT_MIME } from "../tak/diode-adapter.ts";
+import { acceptLabXml, noteCotPresented, noteGenerated, noteQueued } from "../tak/lab.ts";
+import { paintTakPanels } from "../tak/panel.ts";
 import { isReadFailure, readBlobBytes } from "../shared/read-blob.ts";
 import { LTEncoder } from "../shared/fountain.ts";
 import { t } from "../shared/i18n.ts";
@@ -565,6 +568,11 @@ function run(): void {
     framesSent += isVideoId(frame.id) && videoBatchKind(channels) === "repeat-still" ? 1 : batch.length;
     if (onAirId !== frame.id) {
       onAirId = frame.id;
+      const shown = items.find((item) => item.id === frame.id);
+      if (shown?.mime === COT_MIME) {
+        noteCotPresented(shown.size);
+        paintTakPanels();
+      }
       setStage(true);
       renderQueue();
       renderStatus();
@@ -827,6 +835,17 @@ function randomId(): string {
   bytes[8] = (bytes[8]! & 0x3f) | 0x80;
   const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+export async function queueCotEvent(xml: string): Promise<{ ok: boolean; reason: string }> {
+  noteGenerated();
+  const verdict = acceptLabXml(xml, "out");
+  if (!verdict.ok) return { ok: false, reason: verdict.reason };
+  const bytes = new TextEncoder().encode(xml);
+  const queued = await enqueue(new Blob([bytes]), COT_FILENAME, COT_MIME);
+  if (!queued) return { ok: false, reason: "queue" };
+  noteQueued();
+  return { ok: true, reason: verdict.event.uid };
 }
 
 async function enqueue(data: Blob, name: string, mime: string): Promise<boolean> {

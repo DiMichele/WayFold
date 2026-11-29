@@ -3,6 +3,8 @@ import { el, setCurrentPolicy } from "./common.ts";
 import { forgetTransfers } from "./store.ts";
 import { AUTOMATIC_POLICY } from "./policy.ts";
 import { isRxRunning, mountRx, refreshRxText, stopRx, unmountRx } from "./rx-controller.ts";
+import { mountTakPanel, stopSimulation } from "../tak/panel.ts";
+import { queueCotEvent } from "./tx-controller.ts";
 import { isTxRunning, mountTx, refreshTxText, stopTx, unmountTx } from "./tx-controller.ts";
 
 type Role = "tx" | "rx";
@@ -10,7 +12,7 @@ type Role = "tx" | "rx";
 const ROLE_KEY = "wf-diode-role";
 const PAY_KEY = "wf-diode-pay";
 
-type Pay = "chat" | "file" | "video";
+type Pay = "chat" | "file" | "video" | "tak";
 
 let role: Role = "tx";
 let wired = false;
@@ -60,7 +62,7 @@ function syncRoleUi(): void {
 function savedPay(): Pay {
   try {
     const value = localStorage.getItem(PAY_KEY);
-    if (value === "file" || value === "video" || value === "chat") return value;
+    if (value === "file" || value === "video" || value === "chat" || value === "tak") return value;
   } catch {
     /* ignore */
   }
@@ -92,10 +94,11 @@ function wireOnce(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-diode-pay]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const next = btn.dataset.diodePay;
-      if (next === "chat" || next === "file" || next === "video") setPay(next);
+      if (next === "chat" || next === "file" || next === "video" || next === "tak") setPay(next);
     });
   });
   setPay(savedPay());
+  mountTakPanel("diode", queueCotEvent);
   onLangChange(() => {
     if (!mounted) return;
     refreshTxText();
@@ -116,6 +119,7 @@ export async function mountDiode(): Promise<void> {
 
 export function unmountDiode(): void {
   mounted = false;
+  stopSimulation();
   unmountTx();
   unmountRx();
   document.body.classList.remove("diode-tx", "diode-rx");

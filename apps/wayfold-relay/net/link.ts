@@ -1,6 +1,10 @@
 import { CLOSE_SHUTDOWN, FAIL_CONNECT, FAIL_LIMIT, FAIL_POLICY, HIGH_WATER, type Mux, type MuxEvents } from "../../wayfold-connect/src/mux.ts";
 import { ClientPeer, GatewayPeer, type Peer, type StreamHost } from "../../wayfold-connect/src/peer.ts";
 import type { HelperStatus, ModemLink } from "../modem/modem.ts";
+import { unpackFrame } from "../tak/frame.ts";
+import { COT_TARGET, admitHost } from "../tak/gate.ts";
+import { acceptLabXml, isCotGatewayActive } from "../tak/lab.ts";
+import { paintTakPanels } from "../tak/panel.ts";
 
 /**
  * The WFL1 link running inside the page, no helper needed.
@@ -201,6 +205,8 @@ class WispEgress implements StreamHost {
   private readonly url: string;
   private deskId: number | null = null;
   private deskFrame = new Deframer();
+  private cotId: number | null = null;
+  private cotFrame = new Deframer();
   deskIn: ((msg: Uint8Array) => void) | null = null;
   onDesk: (() => void) | null = null;
   opened = 0;
@@ -216,16 +222,22 @@ class WispEgress implements StreamHost {
         for (const msg of this.deskFrame.push(bytes)) this.deskIn?.(msg);
         return;
       }
+      if (id === this.cotId) {
+        for (const msg of this.cotFrame.push(bytes)) this.ingestCot(msg);
+        return;
+      }
       const c = this.conns.get(id);
       if (!c || c.closed || c.ws.readyState !== WebSocket.OPEN) return;
       for (const msg of c.deframer.push(bytes)) c.ws.send(msg);
     },
     end: (id) => {
       if (id === this.deskId) this.deskId = null;
+      if (id === this.cotId) this.cotId = null;
       this.drop(id);
     },
     reset: (id) => {
       if (id === this.deskId) this.deskId = null;
+      if (id === this.cotId) this.cotId = null;
       this.drop(id);
     },
   };
@@ -237,6 +249,7 @@ class WispEgress implements StreamHost {
   sessionEnd(): void {
     this.mux = null;
     this.deskId = null;
+    this.cotId = null;
     for (const id of [...this.conns.keys()]) this.drop(id);
   }
 
@@ -245,14 +258,41 @@ class WispEgress implements StreamHost {
   }
 
   sendDesk(msg: Uint8Array): boolean {
+    if (isCotGatewayActive()) return false;
     const mux = this.mux;
     if (!mux || this.deskId === null) return false;
     mux.send(this.deskId, frameMessage(msg));
     return true;
   }
 
+  sendCot(frame: Uint8Array): boolean {
+    const mux = this.mux;
+    if (!mux || this.cotId === null || !isCotGatewayActive()) return false;
+    mux.send(this.cotId, frameMessage(frame));
+    return true;
+  }
+
+  /** Closes browse sockets and the desk stream. The CoT stream stays. */
+  suspendIp(): void {
+    const mux = this.mux;
+    if (this.deskId !== null) {
+      const id = this.deskId;
+      this.deskId = null;
+      mux?.reset(id);
+    }
+    for (const id of [...this.conns.keys()]) {
+      this.drop(id);
+      mux?.reset(id);
+    }
+  }
+
   linkLost(): void {
     const mux = this.mux;
+    if (this.cotId !== null) {
+      const id = this.cotId;
+      this.cotId = null;
+      mux?.reset(id);
+    }
     for (const id of [...this.conns.keys()]) {
       this.drop(id);
       mux?.reset(id);
@@ -260,7 +300,13 @@ class WispEgress implements StreamHost {
   }
 
   openCount(): number {
-    return this.conns.size;
+    return this.conns.size + (this.cotId !== null ? 1 : 0);
+  }
+
+  private ingestCot(msg: Uint8Array): void {
+    const frame = unpackFrame(msg);
+    const verdict = acceptLabXml(frame.ok ? frame.xml : "", "in");
+    paintTakPanels(verdict.ok ? verdict.event.uid : "");
   }
 
   private drop(id: number): void {
@@ -274,6 +320,15 @@ class WispEgress implements StreamHost {
   private onOpen(id: number, host: string): void {
     const mux = this.mux;
     if (!mux || this.conns.has(id)) return;
+    const gate = admitHost(host, isCotGatewayActive());
+    if (gate === "deny") return mux.openFail(id, FAIL_POLICY);
+    if (gate === "cot") {
+      if (this.cotId !== null) return mux.openFail(id, FAIL_LIMIT);
+      this.cotId = id;
+      this.cotFrame = new Deframer();
+      mux.openOk(id);
+      return;
+    }
     if (host === DESK_TARGET) {
       if (this.deskId !== null) return mux.openFail(id, FAIL_LIMIT);
       this.deskId = id;
@@ -346,6 +401,8 @@ export class LocalLink implements ModemLink {
   private deskIn: ((msg: Uint8Array) => void) | null = null;
   private deskWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private deskOpening = false;
+  private cotWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private cotOpening = false;
   onDeskReady: (() => void) | null = null;
 
   constructor(role: Role, name: string, wispUrl: string) {
@@ -395,13 +452,32 @@ export class LocalLink implements ModemLink {
   }
 
   sendDesk(msg: Uint8Array): boolean {
+    if (isCotGatewayActive()) return false;
     if (this.egress?.sendDesk(msg)) return true;
     if (!this.deskWriter) return false;
     void this.deskWriter.write(msg).catch(() => undefined);
     return true;
   }
 
+  sendCot(frame: Uint8Array): boolean {
+    if (!isCotGatewayActive()) return false;
+    if (this.egress?.sendCot(frame)) return true;
+    if (!this.cotWriter) {
+      void this.ensureCot();
+      return false;
+    }
+    void this.cotWriter.write(frame).catch(() => undefined);
+    return true;
+  }
+
+  suspendIp(): void {
+    this.egress?.suspendIp();
+    void this.deskWriter?.abort().catch(() => undefined);
+    this.deskWriter = null;
+  }
+
   async ensureDesk(): Promise<void> {
+    if (isCotGatewayActive()) return;
     if (this.role !== "join" || !this.tunnels || this.deskWriter || this.deskOpening || !this.connected) return;
     this.deskOpening = true;
     try {
@@ -417,6 +493,41 @@ export class LocalLink implements ModemLink {
       this.deskWriter = null;
     } finally {
       this.deskOpening = false;
+    }
+  }
+
+  async ensureCot(): Promise<void> {
+    if (!isCotGatewayActive() || this.role !== "join" || !this.tunnels || this.cotWriter || this.cotOpening || !this.connected) return;
+    this.cotOpening = true;
+    try {
+      const streams = await this.tunnels.open(COT_TARGET);
+      if (!this.connected || !isCotGatewayActive()) {
+        await streams.write.abort().catch(() => undefined);
+        return;
+      }
+      this.cotWriter = streams.write.getWriter();
+      void this.readCot(streams.read);
+    } catch {
+      this.cotWriter = null;
+    } finally {
+      this.cotOpening = false;
+    }
+  }
+
+  private async readCot(read: ReadableStream<ArrayBuffer>): Promise<void> {
+    const reader = read.getReader();
+    try {
+      for (;;) {
+        const next = await reader.read();
+        if (next.done) break;
+        const frame = unpackFrame(new Uint8Array(next.value));
+        const verdict = acceptLabXml(frame.ok ? frame.xml : "", "in");
+        paintTakPanels(verdict.ok ? verdict.event.uid : "");
+      }
+    } catch {
+      /* stream reset */
+    } finally {
+      this.cotWriter = null;
     }
   }
 
