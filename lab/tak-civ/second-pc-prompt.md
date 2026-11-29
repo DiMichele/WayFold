@@ -51,7 +51,7 @@ Lo script rifiuta i callsign del primo ambiente e non legge la configurazione Wi
 
 Non dichiarare superato un attraversamento che la fotocamera non ha fatto.
 
-1. Sul PC TX apri https://transfer.wayfold.xyz/#diode , ruolo TX, profilo Mono, scheda TAK.
+1. Sul PC TX apri https://transfer.wayfold.xyz/#diode solo dopo che `publish-tak-lab.sh` è stato eseguito. Ruolo TX, profilo Mono, scheda TAK. Prima di quello script il sito è ancora la release del 2026-11-28, senza il simulatore.
 2. Avvia la simulazione. I marker sono `lab-sim-01` e `lab-sim-02`, fittizi. Non leggere il GPS del telefono.
 3. Sul dispositivo RX apri la stessa pagina, ruolo RX, e inquadra il QR.
 4. Controlla che i contatori distinguano accodati, nel QR e ricostruiti. Il TX non mostra una conferma di ricezione.
