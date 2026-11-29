@@ -117,7 +117,7 @@ Sul branch `feat/tak-cot-lab` la scheda TAK del Diodo ora genera più marker fit
 
 I contatori separano generati, validati, accodati, dipinti nel QR e ricostruiti dal RX. La velocità compare solo sul RX, dopo un evento ricostruito, e non è una conferma verso il TX.
 
-`npm test` in `apps/wayfold-relay`: 151 pass, 0 fail. `npm run typecheck` pulito. `npm run build` produce `dist/` e il service worker `wayfold-relay-precache-6c8e9124654d`. Quel pacchetto non contiene `lab/`, installer, certificati né il seriale del telefono.
+`npm test` in `apps/wayfold-relay`: 151 pass, 0 fail. `npm run typecheck` pulito. `npm run build` produce `dist/` e il service worker `wayfold-relay-precache-73728acbd435`. Quel pacchetto non contiene `lab/`, installer, certificati né il seriale del telefono.
 
 La build è sul server in `/home/wayfold/tak-lab-release/dist`. Lo script `/home/wayfold/publish-tak-lab.sh` (copia di `lab/tak-civ/publish-tak-lab.sh`) sposta il symlink in modo atomico e, se i controlli HTTP falliscono, lo riporta a `/var/www/transfer/releases/20261128103501`. Non è stato eseguito: `sudo` sul server chiede una password e non c'è un terminale. Il sito in produzione resta quindi la release del 2026-11-28.
 

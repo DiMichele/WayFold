@@ -237,7 +237,9 @@ function paint(id: string, note = ""): void {
   const log = document.getElementById(`${id}-tak-log`);
   const start = document.getElementById(`${id}-tak-start`);
   const stop = document.getElementById(`${id}-tak-stop`);
-  if (status) status.textContent = note || (lab.gateway ? t("tak.running") : t("tak.idle"));
+  if (status) {
+    status.textContent = note || (simTimer ? t("tak.simOn") : lab.gateway ? t("tak.running") : t("tak.idle"));
+  }
   if (stats) {
     const reasons = Object.entries(lab.reasons)
       .map(([reason, count]) => `${reason} ${count}`)
