@@ -119,6 +119,6 @@ I contatori separano generati, validati, accodati, dipinti nel QR e ricostruiti 
 
 `npm test` in `apps/wayfold-relay`: 151 pass, 0 fail. `npm run typecheck` pulito. `npm run build` produce `dist/` e il service worker `wayfold-relay-precache-73728acbd435`. Quel pacchetto non contiene `lab/`, installer, certificati né il seriale del telefono.
 
-La build è sul server in `/home/wayfold/tak-lab-release/dist`. Lo script `/home/wayfold/publish-tak-lab.sh` (copia di `lab/tak-civ/publish-tak-lab.sh`) sposta il symlink in modo atomico e, se i controlli HTTP falliscono, lo riporta a `/var/www/transfer/releases/20261128103501`. Non è stato eseguito: `sudo` sul server chiede una password e non c'è un terminale. Il sito in produzione resta quindi la release del 2026-11-28.
+Pubblicato il 2026-11-29 come `/var/www/transfer/releases/20261129205657`. Il symlink `current` punta lì. La release precedente, usabile per il rollback, è `/var/www/transfer/releases/20261128103501`. Da Windows le pagine `/`, `/send/` e `/receive/` di transfer.wayfold.xyz rispondono 200, `sw.js` ha `Cache-Control: no-cache` e il precache `wayfold-relay-precache-73728acbd435`, e il bundle `main-CJw8SqPL.js` contiene `lab-sim-01`. `https://wayfold.xyz/` risponde 302 e atterra su `/login` con 200.
 
 Non è stato eseguito un attraversamento ottico con fotocamera, né il provisioning fisico del secondo PC. Il prompt per quell'agente è `lab/tak-civ/second-pc-prompt.md`.
