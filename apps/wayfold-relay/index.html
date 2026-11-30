@@ -22,12 +22,7 @@
     <link rel="icon" href="/icons/favicon-16.png" type="image/png" sizes="16x16" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <script>
-      try {
-        var t = localStorage.getItem("ot-theme");
-        if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
-      } catch (e) {}
-    </script>
+    <script src="/js/theme-boot.js"></script>
     <style>
       .ld{position:fixed;inset:0;z-index:999;background:#F7F6F3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;transition:opacity .55s cubic-bezier(.2,.75,.25,1),visibility .55s}
       @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ld{background:#141A1F}}

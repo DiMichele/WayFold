@@ -246,7 +246,7 @@ async function complete(session: OpenSession, payload: Uint8Array): Promise<void
     noteCotMeasured(parsed.file.length, Number(seconds) || 0);
     paintTakPanels(verdict.event.uid);
     renderStats();
-    replayToAtak(xml);
+    window.dispatchEvent(new CustomEvent("wf-lab-cot", { detail: xml }));
     return;
   }
   const policy = currentPolicy();
@@ -265,22 +265,6 @@ async function complete(session: OpenSession, payload: Uint8Array): Promise<void
   logEvent("info", "diode.log.rxReceived", { name: parsed.filename, size: formatBytes(parsed.file.length), sec: seconds });
   download(parsed.filename, new Blob([parsed.file as BlobPart], { type: parsed.mime }));
   renderStats();
-}
-
-function replayToAtak(xml: string): void {
-  const hint = el("dr-atak");
-  void fetch("http://127.0.0.1:8787/cot", {
-    method: "POST",
-    mode: "cors",
-    body: xml,
-    headers: { "content-type": "text/xml" },
-  })
-    .then((res) => {
-      if (hint) hint.textContent = res.ok ? t("tak.atakSent") : t("tak.atakWait");
-    })
-    .catch(() => {
-      if (hint) hint.textContent = t("tak.atakWait");
-    });
 }
 
 function checkStalls(): void {

@@ -5,6 +5,7 @@ import { AUTOMATIC_POLICY } from "./policy.ts";
 import { isRxRunning, mountRx, refreshRxText, stopRx, unmountRx } from "./rx-controller.ts";
 import { mountTakPanel, stopSimulation } from "../tak/panel.ts";
 import { queueCotEvent } from "./tx-controller.ts";
+import { startLabReplay } from "../tak/replay.ts";
 import { isTxRunning, mountTx, refreshTxText, stopTx, unmountTx } from "./tx-controller.ts";
 
 type Role = "tx" | "rx";
@@ -17,6 +18,7 @@ type Pay = "chat" | "file" | "video" | "tak";
 let role: Role = "tx";
 let wired = false;
 let mounted = false;
+let stopReplay = () => {};
 
 function savedRole(): Role {
   try {
@@ -112,6 +114,7 @@ export async function mountDiode(): Promise<void> {
   role = savedRole();
   syncRoleUi();
   setCurrentPolicy(AUTOMATIC_POLICY);
+  stopReplay = startLabReplay();
   void forgetTransfers().catch(() => undefined);
   if (role === "tx") await mountTx();
   else await mountRx();
@@ -119,6 +122,8 @@ export async function mountDiode(): Promise<void> {
 
 export function unmountDiode(): void {
   mounted = false;
+  stopReplay();
+  stopReplay = () => {};
   stopSimulation();
   unmountTx();
   unmountRx();
