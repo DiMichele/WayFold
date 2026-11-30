@@ -201,11 +201,8 @@ async function hideLoader(): Promise<void> {
   const ld = document.getElementById("ld");
   if (!ld) return;
   const minVisibleMs = 850;
-  try {
-    if (document.fonts?.ready) await document.fonts.ready;
-  } catch {
-    /* ignore */
-  }
+  const fonts = document.fonts?.ready ?? Promise.resolve();
+  await Promise.race([fonts.catch(() => undefined), new Promise<void>((resolve) => window.setTimeout(resolve, 1200))]);
   const remaining = Math.max(0, minVisibleMs - performance.now());
   if (remaining > 0) {
     await new Promise<void>((resolve) => {

@@ -17,6 +17,22 @@ export const DEFAULT_FRAME_BYTES = 1850;
  */
 export const GRID_MODULE_PX = 2.4;
 
+/**
+ * CSS pixels per module on the diode stage. Large enough for a phone that
+ * fills the frame with one code, small enough that a short CoT still fits
+ * in that one code instead of a stack of sparse symbols.
+ */
+export const CAMERA_MODULE_PX = 4;
+
+/** How long one fountain symbol stays unchanged, so a 30 fps shutter catches it whole. */
+export const SYMBOL_HOLD_MS = 250;
+
+/** Video may follow the requested rate. Every other symbol stays up for at least {@link SYMBOL_HOLD_MS}. */
+export function symbolHoldMs(fps: number, video = false): number {
+  const interval = gridHoldMs(fps, 1);
+  return video ? interval : Math.max(interval, SYMBOL_HOLD_MS);
+}
+
 /** Byte-mode ECC L capacity for QR versions 1–40. Index 0 is unused. */
 const GRID_BYTE_CAPACITY = [
   0, 17, 32, 53, 78, 106, 134, 154, 192, 230, 271, 321, 367, 425, 458, 520, 586, 644, 718, 792, 858,
@@ -86,13 +102,18 @@ export function frameBytesForGrid(
   cssWidth = 360,
   cssHeight = cssWidth,
   dpr = 1,
+  minModulePx = 0,
 ): number {
   const asked = Number.isFinite(requested) && requested > 0 ? requested : DEFAULT_FRAME_BYTES;
-  if (normalizeGrid(grid) <= 1) return asked;
+  const gridN = normalizeGrid(grid);
+  const floor = minModulePx > 0 ? minModulePx : gridN <= 1 ? 0 : GRID_MODULE_PX;
+  // A lone code with no camera floor keeps the requested payload. Callers that
+  // pass CAMERA_MODULE_PX shrink it until a phone can resolve the modules.
+  if (floor <= 0) return asked;
   const width = Math.max(160, Number.isFinite(cssWidth) ? cssWidth : 360);
   const height = Math.max(160, Number.isFinite(cssHeight) ? cssHeight : width);
   const pixels = Math.max(1, Number.isFinite(dpr) ? dpr : 1);
-  const { cols, rows } = gridDims(grid, width >= height);
+  const { cols, rows } = gridDims(gridN, width >= height);
   let bytes = 32;
   for (let version = 2; version < GRID_BYTE_CAPACITY.length; version++) {
     const capacity = GRID_BYTE_CAPACITY[version] ?? bytes;
@@ -110,9 +131,38 @@ export function frameBytesForGrid(
     const totalW = matrix * cols + gutter * Math.max(0, cols - 1);
     const totalH = matrix * rows + gutter * Math.max(0, rows - 1);
     const scale = Math.floor(Math.min((width * pixels) / totalW, (height * pixels) / totalH));
-    if (scale >= 1 && scale / pixels >= GRID_MODULE_PX) bytes = payload;
+    if (scale >= 1 && scale / pixels >= floor) bytes = payload;
   }
   return bytes;
+}
+
+/**
+ * Smallest ECC-L frame that can carry `payloadLen` bytes in one symbol and
+ * still leaves `minModulePx` CSS pixels per module on a square of `cssSide`.
+ * When the payload cannot fit at that size, returns the largest frame that can.
+ */
+export function frameBytesForPayload(payloadLen: number, cssSide: number, minModulePx = CAMERA_MODULE_PX): number {
+  const need = HEADER_LEN + Math.max(1, Math.floor(payloadLen));
+  const side = Math.max(160, Number.isFinite(cssSide) ? cssSide : 360);
+  const floor = Math.max(1, minModulePx);
+  let largest = 32;
+  for (let version = 2; version < GRID_BYTE_CAPACITY.length; version++) {
+    const matrix = 17 + 4 * version + 2 * QR_MARGIN;
+    if (Math.floor(side / matrix) < floor) break;
+    const capacity = GRID_BYTE_CAPACITY[version] ?? largest;
+    largest = Math.min(DEFAULT_FRAME_BYTES, capacity);
+    if (largest >= need) return largest;
+  }
+  if (largest >= need) return largest;
+  let looseFit = largest;
+  for (let version = 2; version < GRID_BYTE_CAPACITY.length; version++) {
+    const matrix = 17 + 4 * version + 2 * QR_MARGIN;
+    if (Math.floor(side / matrix) < 3) break;
+    const capacity = Math.min(DEFAULT_FRAME_BYTES, GRID_BYTE_CAPACITY[version] ?? 0);
+    if (capacity >= need) return capacity;
+    looseFit = capacity || looseFit;
+  }
+  return Math.max(largest, looseFit);
 }
 
 /**

@@ -12,6 +12,8 @@ export interface QueueItem {
   size: number;
   data: Blob;
   addedAt: number;
+  /** Laboratory marker this file replaces when a newer position arrives. */
+  cotUid?: string;
 }
 
 export interface InboxItem extends InboxMeta {
@@ -83,9 +85,15 @@ export async function addQueueItem(item: QueueItem): Promise<void> {
 }
 
 export async function removeQueueItem(id: string): Promise<void> {
+  await removeQueueItems([id]);
+}
+
+export async function removeQueueItems(ids: readonly string[]): Promise<void> {
+  if (!ids.length) return;
   const db = await open();
   const tx = db.transaction("queue", "readwrite");
-  tx.objectStore("queue").delete(id);
+  const store = tx.objectStore("queue");
+  for (const id of ids) store.delete(id);
   await done(tx);
 }
 

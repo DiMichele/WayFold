@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { isPrecompressedType, packEnvelope, parseEnvelope } from "../shared/envelope.ts";
 import { LTDecoder, LTEncoder, frameComposition } from "../shared/fountain.ts";
-import { frameBytesForGrid, colorFrameBytes, frameBytesToFit, gridDims, gridHoldMs, normalizeGrid, symbolsFromWorker } from "../shared/optical.ts";
+import { frameBytesForGrid, frameBytesForPayload, colorFrameBytes, frameBytesToFit, gridDims, gridHoldMs, normalizeGrid, symbolHoldMs, symbolsFromWorker } from "../shared/optical.ts";
 
 test("a clean sweep finishes in exactly k systematic frames", () => {
   const payload = new Uint8Array(5000);
@@ -43,6 +43,15 @@ test("grid choices stay on the layouts the receiver can scan", () => {
   assert.equal(gridHoldMs(60, 4), 1000 / 60);
   assert.equal(gridHoldMs(10, 4), 100);
   assert.equal(frameBytesForGrid(1850, 1, 360), 1850);
+  assert.equal(frameBytesForGrid(1850, 1, 640, 640, 1, 12), 154);
+  assert.equal(frameBytesForGrid(1850, 1, 900, 900, 1, 12), 367);
+  assert.equal(symbolHoldMs(30), 250);
+  assert.equal(symbolHoldMs(2), 500);
+  assert.equal(symbolHoldMs(30, true), 1000 / 30);
+  assert.equal(frameBytesForPayload(500, 520, 4), 520);
+  assert.equal(frameBytesForPayload(500, 480, 8), 520);
+  const huge = frameBytesForPayload(4000, 360, 4);
+  assert.ok(huge <= 1850 && huge > 586);
   assert.equal(frameBytesForGrid(1850, 4, 360), 192);
   assert.equal(frameBytesForGrid(1850, 4, 900), 1628);
   assert.equal(frameBytesForGrid(1850, 4, 1000, 720), 1003);

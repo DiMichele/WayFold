@@ -7,7 +7,7 @@ import { packCotEnvelope, readCotEnvelope } from "../tak/diode-adapter.ts";
 import { LAB_UID, serializeEvent, syntheticXml } from "../tak/event.ts";
 import { CotDeframer, packFrame, unpackFrame } from "../tak/frame.ts";
 import { admitHost, opensIpSocket } from "../tak/gate.ts";
-import { acceptLabXml, createLabState } from "../tak/lab.ts";
+import { acceptLabXml, createLabState, latestByUid } from "../tak/lab.ts";
 import { validateCot, validateCotBytes } from "../tak/validate.ts";
 
 const NOW = Date.parse("2026-11-28T18:00:00Z");
@@ -40,10 +40,21 @@ test("protobuf magic, oversize payload and rate limit are rejected", () => {
 
   const state = createLabState();
   assert.equal(acceptLabXml(syntheticXml(NOW, "lab-marker-01"), "in", NOW, state).ok, true);
+  const snaps = state.received;
+  assert.equal(snaps[0]?.uid, "lab-marker-01");
   assert.equal(acceptLabXml(syntheticXml(NOW, "lab-marker-02"), "in", NOW, state).ok, true);
   const limited = acceptLabXml(syntheticXml(NOW, "lab-marker-03"), "in", NOW, state);
   assert.equal(limited.ok, false);
   if (!limited.ok) assert.equal(limited.reason, "rate");
+});
+
+test("the receive list keeps the newest position of each marker", () => {
+  const state = createLabState();
+  assert.equal(acceptLabXml(syntheticXml(NOW, "lab-marker-01"), "in", NOW, state).ok, true);
+  assert.equal(acceptLabXml(syntheticXml(NOW + 1000, "lab-marker-01"), "in", NOW + 1000, state).ok, true);
+  const latest = latestByUid(state.received);
+  assert.equal(latest.length, 1);
+  assert.equal(latest[0]?.time, new Date(NOW + 1000).toISOString().replace(/\.\d{3}Z$/, "Z"));
 });
 
 test("frame round trip stays inside one optical payload and drops a bad magic", () => {

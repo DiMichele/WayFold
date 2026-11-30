@@ -157,6 +157,18 @@ function remember(state: LabState, event: LabEvent): void {
   if (state.received.length > 8) state.received.length = 8;
 }
 
+/** Newest position of each uid. `snaps` is newest first. */
+export function latestByUid(snaps: readonly MarkerSnap[]): MarkerSnap[] {
+  const seen = new Set<string>();
+  const out: MarkerSnap[] = [];
+  for (const item of snaps) {
+    if (seen.has(item.uid)) continue;
+    seen.add(item.uid);
+    out.push(item);
+  }
+  return out;
+}
+
 function reject(state: LabState, direction: "in" | "out", reason: string, now: number, uid = ""): CotVerdict {
   state.rejected += 1;
   state.reasons[reason] = (state.reasons[reason] ?? 0) + 1;

@@ -1,7 +1,7 @@
 import { t } from "../shared/i18n.ts";
 import { syntheticXml } from "./event.ts";
 import { packFrame } from "./frame.ts";
-import { acceptLabXml, exportAudit, isCotGatewayActive, lab, setAllowText, setGateway } from "./lab.ts";
+import { acceptLabXml, exportAudit, isCotGatewayActive, lab, latestByUid, setAllowText, setGateway } from "./lab.ts";
 import { advanceMarker, defaultMarkers, markerXml, type SimMarker } from "./sim.ts";
 
 export type CotSender = (frame: Uint8Array) => boolean;
@@ -73,12 +73,16 @@ export function takPanelHtml(scope: "diode" | "net"): string {
             <input id="${id}-tak-allow" type="text" spellcheck="false" readonly value="b-m-p, a-f-G, a-n-G" />
           </label>
           ${sim}
-          <div class="xfer-actions">
+          ${
+            scope === "diode"
+              ? ""
+              : `<div class="xfer-actions">
             <button type="button" class="btn-primary" id="${id}-tak-send" data-i18n="tak.send"></button>
             <button type="button" class="btn-secondary" id="${id}-tak-start" data-i18n="tak.start"></button>
             <button type="button" class="btn-ghost" id="${id}-tak-stop" data-i18n="tak.stop" hidden></button>
             <button type="button" class="btn-outline" id="${id}-tak-export" data-i18n="tak.export"></button>
-          </div>
+          </div>`
+          }
           <p class="diode-now" id="${id}-tak-status"></p>
           <p class="layout-hint" id="${id}-tak-stats"></p>
           <pre class="tak-log" id="${id}-tak-log"></pre>
@@ -231,27 +235,49 @@ function runLabel(): string {
   return text || t("tak.runOff");
 }
 
+function renderReceivedMarkers(): void {
+  const list = document.getElementById("dr-marker-list");
+  if (!list) return;
+  const markers = latestByUid(lab.received);
+  list.replaceChildren(
+    ...markers.map((item) => {
+      const row = document.createElement("li");
+      const name = document.createElement("strong");
+      name.textContent = item.callsign;
+      const where = document.createElement("span");
+      where.textContent = `${item.lat.toFixed(5)}, ${item.lon.toFixed(5)}`;
+      const meta = document.createElement("span");
+      meta.textContent = `${item.type} · ${item.time}`;
+      row.append(name, where, meta);
+      return row;
+    }),
+  );
+  const empty = document.getElementById("dr-marker-empty");
+  if (empty) empty.hidden = markers.length > 0;
+}
+
 function paint(id: string, note = ""): void {
+  renderReceivedMarkers();
   const status = document.getElementById(`${id}-tak-status`);
   const stats = document.getElementById(`${id}-tak-stats`);
   const log = document.getElementById(`${id}-tak-log`);
   const start = document.getElementById(`${id}-tak-start`);
   const stop = document.getElementById(`${id}-tak-stop`);
   if (status) {
-    status.textContent = note || (simTimer ? t("tak.simOn") : lab.gateway ? t("tak.running") : t("tak.idle"));
+    if (id === "dx") status.textContent = note || (simTimer ? t("tak.simOn") : t("tak.simIdle"));
+    else status.textContent = note || (lab.gateway ? t("tak.running") : t("tak.idle"));
   }
   if (stats) {
     const reasons = Object.entries(lab.reasons)
       .map(([reason, count]) => `${reason} ${count}`)
       .join(", ");
     const rx = document.body.classList.contains("diode-rx");
-    const markers = rx
-      ? lab.received.map((item) => `${item.uid} ${item.callsign} ${item.lat.toFixed(5)},${item.lon.toFixed(5)}`).join(" · ")
-      : "";
+    const markers = latestByUid(lab.received);
+    const markerText = markers.map((item) => `${item.callsign} ${item.lat.toFixed(5)},${item.lon.toFixed(5)}`).join(" · ");
     const speed =
       rx && lab.speedBps !== null ? t("tak.speed", { bps: lab.speedBps.toFixed(0) }) : t("tak.speedNone");
     stats.textContent = [
-      t("tak.face", { role: roleLabel(), run: runLabel() }),
+      t(rx ? "tak.faceRx" : "tak.face", { role: roleLabel(), run: runLabel() }),
       t("tak.stats", {
         gen: lab.generated,
         val: lab.validated,
@@ -263,7 +289,7 @@ function paint(id: string, note = ""): void {
       }),
       speed,
       reasons ? t("tak.reasons", { list: reasons }) : t("tak.reasonsNone"),
-      markers ? t("tak.markers", { list: markers }) : t("tak.markersNone"),
+      markerText ? t("tak.markers", { list: markerText }) : t("tak.markersNone"),
     ].join("\n");
   }
   if (log) log.textContent = lab.audit.slice(-8).map((row) => `${row.ok ? "ok" : "no"} ${row.direction} ${row.reason} ${row.uid}`).join("\n");

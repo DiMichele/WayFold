@@ -29,7 +29,7 @@ import { ScreenWake, currentPolicy, el, formatBytes, logEvent, showBanner } from
 import { decodeLiveRecord, isLiveMime, isNewerLive, type LiveRecord } from "./live.ts";
 import { acceptVideoPacket, renderVideoStats, resetVideoPlayback } from "./video-rx.ts";
 import { COT_MIME } from "../tak/diode-adapter.ts";
-import { acceptLabXml, noteCotMeasured } from "../tak/lab.ts";
+import { acceptLabXml, lab, latestByUid, noteCotMeasured } from "../tak/lab.ts";
 import { paintTakPanels } from "../tak/panel.ts";
 import { isVideoMime } from "./video-wire.ts";
 import { checkPolicy } from "./policy.ts";
@@ -246,6 +246,7 @@ async function complete(session: OpenSession, payload: Uint8Array): Promise<void
     noteCotMeasured(parsed.file.length, Number(seconds) || 0);
     paintTakPanels(verdict.event.uid);
     renderStats();
+    replayToAtak(xml);
     return;
   }
   const policy = currentPolicy();
@@ -264,6 +265,22 @@ async function complete(session: OpenSession, payload: Uint8Array): Promise<void
   logEvent("info", "diode.log.rxReceived", { name: parsed.filename, size: formatBytes(parsed.file.length), sec: seconds });
   download(parsed.filename, new Blob([parsed.file as BlobPart], { type: parsed.mime }));
   renderStats();
+}
+
+function replayToAtak(xml: string): void {
+  const hint = el("dr-atak");
+  void fetch("http://127.0.0.1:8787/cot", {
+    method: "POST",
+    mode: "cors",
+    body: xml,
+    headers: { "content-type": "text/xml" },
+  })
+    .then((res) => {
+      if (hint) hint.textContent = res.ok ? t("tak.atakSent") : t("tak.atakWait");
+    })
+    .catch(() => {
+      if (hint) hint.textContent = t("tak.atakWait");
+    });
 }
 
 function checkStalls(): void {
@@ -726,12 +743,25 @@ function renderLive(): void {
   draft.append(label, body);
 }
 
+function busiestSession(): OpenSession | undefined {
+  let best: OpenSession | undefined;
+  let bestPct = -1;
+  for (const session of open.values()) {
+    const pct = sessionPct(session);
+    if (pct >= bestPct) {
+      best = session;
+      bestPct = pct;
+    }
+  }
+  return best;
+}
+
 function renderStats(): void {
   const stateEl = el("dr-state");
   const pctEl = el("dr-pct");
   const bar = el("dr-bar");
   const progress = el("dr-progress");
-  const current = lastKey ? open.get(lastKey) : undefined;
+  const current = busiestSession();
   const pct = current ? sessionPct(current) : 0;
   if (stateEl) {
     if (!running) stateEl.textContent = "";
@@ -741,12 +771,18 @@ function renderStats(): void {
         session: current.header.sessionId,
         size: formatBytes(current.header.totalLen),
       });
-    } else stateEl.textContent = t("diode.rx.listening");
+    } else {
+      const points = latestByUid(lab.received);
+      stateEl.textContent = points.length
+        ? points.map((item) => `${item.callsign}  ${item.lat.toFixed(5)}, ${item.lon.toFixed(5)}`).join("\n")
+        : t("diode.rx.listening");
+    }
   }
-  if (pctEl) pctEl.textContent = current ? `${Math.round(pct)}%` : "";
-  if (bar) bar.style.width = `${pct.toFixed(1)}%`;
-  progress?.classList.toggle("is-searching", running && !current);
-  progress?.classList.toggle("is-receiving", running && !!current);
+  const points = latestByUid(lab.received);
+  if (pctEl) pctEl.textContent = current ? `${Math.round(pct)}%` : points.length ? "" : "";
+  if (bar) bar.style.width = `${(current ? pct : points.length ? 100 : 0).toFixed(1)}%`;
+  progress?.classList.toggle("is-searching", running && !current && points.length === 0);
+  progress?.classList.toggle("is-receiving", running && (!!current || points.length > 0));
   const set = (id: string, value: number) => {
     const node = el(id);
     if (node) node.textContent = String(value);

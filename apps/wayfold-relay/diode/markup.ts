@@ -163,7 +163,7 @@ const VIEW = `
       <section class="diode-block" id="dr-camera" hidden>
         <h2 data-i18n="diode.camera.title">Camera</h2>
         <div class="camera-panel">
-          <div class="diode-video-live">
+          <div class="diode-video-live" hidden>
             <h2 data-i18n="diode.video.title">Video</h2>
             <div class="diode-video-stage">
               <canvas id="dr-video-out" width="176" height="144"></canvas>
@@ -180,6 +180,13 @@ const VIEW = `
             </div>
             <div class="progress progress--lg"><div id="dr-bar"></div></div>
           </div>
+          <section class="diode-block" id="dr-tak">
+            <h2 data-i18n="tak.markerTitle">Marker in Relay</h2>
+            <p class="layout-hint" data-i18n="tak.atak"></p>
+            <p class="layout-hint" id="dr-atak"></p>
+            <p class="layout-hint" id="dr-marker-empty" data-i18n="tak.markerEmpty"></p>
+            <ul class="tak-markers" id="dr-marker-list"></ul>
+          </section>
         </div>
       </section>
     </div>

@@ -8,14 +8,17 @@ import { LTEncoder } from "../shared/fountain.ts";
 import { t } from "../shared/i18n.ts";
 import { MAX_BLOCKS } from "../shared/limits.ts";
 import {
+  CAMERA_MODULE_PX,
   DEFAULT_ECC,
   DEFAULT_FRAME_BYTES,
   DEFAULT_TX_FPS,
   QR_MARGIN,
   frameBytesForGrid,
+  frameBytesForPayload,
   gridDims,
   normalizeGrid,
   rasterizeQr,
+  symbolHoldMs,
 } from "../shared/optical.ts";
 import { encodePayloads } from "../color/engine.ts";
 import { videoBatchKind } from "../color/video-plan.ts";
@@ -45,7 +48,7 @@ import {
   showBanner,
 } from "./common.ts";
 import { checkPolicy } from "./policy.ts";
-import { addQueueItem, listQueue, removeQueueItem, type QueueItem } from "./store.ts";
+import { addQueueItem, listQueue, removeQueueItem, removeQueueItems, type QueueItem } from "./store.ts";
 import { VIDEO_FILENAME, VIDEO_HOLD_MS, VIDEO_MIME } from "./video-wire.ts";
 import { refreshVideoTx, retargetVideoEncoder, stopVideoCapture, wireVideoTx } from "./video-tx.ts";
 
@@ -106,7 +109,10 @@ let turn = 0;
 let framesSent = 0;
 let onAirId: string | null = null;
 let lookahead: Frame[] = [];
-let qrVersion: number | undefined;
+let paintHoldUntil = 0;
+let videoStill: { id: string; img: ImageData; bytes: Uint8Array } | null = null;
+let cotStill: { id: string; img: ImageData; bytes: Uint8Array } | null = null;
+const pendingCot = new Map<string, Blob>();
 const wake = new ScreenWake();
 let videoOn = false;
 let videoBusy = false;
@@ -114,7 +120,6 @@ let videoHoldUntil = 0;
 let videoTimer = 0;
 let videoAired = 0;
 let videoItemId: string | null = null;
-let videoStill: { id: string; img: ImageData; bytes: Uint8Array } | null = null;
 let diodeColor: OpticalProfileId = "mono";
 let tearingDown = false;
 let videoQueue: Uint8Array[] = [];
@@ -131,8 +136,8 @@ function gridCount(): number {
 function stageBudget(grid = gridCount()): { width: number; height: number; dpr: number } {
   const dpr = window.devicePixelRatio || 1;
   if (grid <= 1) {
-    const side = Math.min(window.innerWidth - 48, Math.max(280, Math.min(window.innerHeight * 0.46, 480)));
-    return { width: side, height: side, dpr };
+    const side = Math.min(window.innerWidth - 24, window.innerHeight * 0.78);
+    return { width: Math.floor(Math.max(420, side)), height: Math.floor(Math.max(420, side)), dpr };
   }
   return {
     width: Math.max(160, Math.min(window.innerWidth - 32, 1000)),
@@ -144,7 +149,7 @@ function stageBudget(grid = gridCount()): { width: number; height: number; dpr: 
 /** Fountain block used for every code now on the diode screen. */
 export function diodeBlockLen(): number {
   const box = stageBudget();
-  return frameBytesForGrid(DEFAULT_FRAME_BYTES, gridCount(), box.width, box.height, box.dpr) - HEADER_LEN;
+  return frameBytesForGrid(DEFAULT_FRAME_BYTES, gridCount(), box.width, box.height, box.dpr, CAMERA_MODULE_PX) - HEADER_LEN;
 }
 
 function itemState(item: QueueItem): ItemState {
@@ -186,7 +191,15 @@ async function prepare(item: QueueItem): Promise<void> {
     const used = usedSessionIds();
     let sessionId = createSessionId();
     while (used.has(sessionId)) sessionId = createSessionId();
-    const blockLen = diodeBlockLen();
+    const grid = gridCount();
+    const box = stageBudget(grid);
+    const { cols, rows } = gridDims(grid, box.width >= box.height);
+    const cell = Math.floor(Math.min(box.width / cols, box.height / rows));
+    const frameBytes =
+      item.mime === COT_MIME
+        ? frameBytesForPayload(packed.bytes.length, cell, 8)
+        : diodeBlockLen() + HEADER_LEN;
+    const blockLen = frameBytes - HEADER_LEN;
     const encoder = new LTEncoder(packed.bytes, blockLen, sessionId);
     if (encoder.k > MAX_BLOCKS) throw new RangeError(t("send.blocksError", { k: encoder.k, max: MAX_BLOCKS }));
     prepared.set(item.id, {
@@ -246,6 +259,12 @@ function releaseLiveForFiles(): void {
 }
 
 function armFile(id: string, index: number): void {
+  const item = items.find((entry) => entry.id === id);
+  if (item?.mime === COT_MIME) {
+    const k = prepared.get(id)?.header.k ?? 1;
+    arm(id, index, Math.max(8, k * 4));
+    return;
+  }
   const timing = airBudget(laps.get(id) ?? 0);
   arm(id, index, dwellFrames(prepared.get(id)!.encoder.k, fps(), timing));
 }
@@ -372,15 +391,23 @@ async function publish(next: { kind: LiveKind; text: string }): Promise<void> {
 function qrImage(bytes: Uint8Array): ImageData {
   const qr = QRCode.create([{ data: bytes, mode: "byte" } as unknown as QRCode.QRCodeSegment], {
     errorCorrectionLevel: ECC,
-    version: qrVersion,
-    maskPattern: 4,
   });
-  if (qrVersion === undefined) qrVersion = qr.version;
   return rasterizeQr(qr.modules.size, qr.modules.data, QR_MARGIN);
+}
+
+function isCotId(id: string): boolean {
+  return items.find((item) => item.id === id)?.mime === COT_MIME;
 }
 
 function makeFrame(): Frame | null {
   releaseLiveForFiles();
+  if (currentId && framesLeft <= 0 && pendingCot.has(currentId)) {
+    const id = currentId;
+    const data = pendingCot.get(id);
+    pendingCot.delete(id);
+    const item = items.find((entry) => entry.id === id);
+    if (item && data) void replaceCotItem(item, data);
+  }
   if (!currentId || framesLeft <= 0 || !eligibleIds().includes(currentId)) advance();
   if (!currentId) return null;
   const p = prepared.get(currentId)!;
@@ -393,6 +420,16 @@ function makeFrame(): Frame | null {
     }
     framesLeft--;
     return { id: currentId, img: videoStill.img, bytes: videoStill.bytes };
+  }
+  // One laboratory position is one symbol. Repeating it keeps the same picture
+  // on screen until the point actually moves.
+  if (isCotId(currentId) && p.header.k === 1) {
+    const still = packFrame({ ...p.header, seq: 0 }, p.encoder.encode(0));
+    if (cotStill?.id !== currentId || cotStill.bytes.length !== still.length) {
+      cotStill = { id: currentId, img: qrImage(still), bytes: still };
+    }
+    framesLeft--;
+    return { id: currentId, img: cotStill.img, bytes: cotStill.bytes };
   }
   const seq = p.nextSeq;
   p.nextSeq = (p.nextSeq + 1) >>> 0;
@@ -480,7 +517,9 @@ function run(): void {
     try {
       const depth = gridCount() * Math.max(1, profileChannels(diodeColor));
       const distinctVideo = videoBatchKind(profileChannels(diodeColor)) === "distinct-seqs";
-      while (lookahead.length < LOOKAHEAD * depth) {
+      let guard = 0;
+      while (lookahead.length < LOOKAHEAD * depth && guard < 48) {
+        guard++;
         if (!distinctVideo && lookahead.some((frame) => isVideoId(frame.id))) break;
         const frame = makeFrame();
         if (!frame) break;
@@ -493,11 +532,13 @@ function run(): void {
   };
   const pump = () => {
     if (gen !== generation) return;
+    const before = lookahead.length;
     fill();
     const depth = gridCount() * Math.max(1, profileChannels(diodeColor));
     const distinctVideo = videoBatchKind(profileChannels(diodeColor)) === "distinct-seqs";
     const need = !distinctVideo && lookahead.some((frame) => isVideoId(frame.id)) ? 1 : LOOKAHEAD * depth;
-    window.setTimeout(pump, lookahead.length < need ? 0 : 32);
+    const idle = lookahead.length < need && lookahead.length === before;
+    window.setTimeout(pump, idle ? 200 : 32);
   };
   pump();
 
@@ -519,6 +560,10 @@ function run(): void {
     paintClock?.noteFrame(now);
     if (paused || now < nextAt) return;
     const interval = 1000 / fps();
+    if (paintHoldUntil > now) {
+      nextAt = paintHoldUntil;
+      return;
+    }
     if (lookahead.length === 0) fill();
     const frame = lookahead.shift();
     if (!frame) {
@@ -549,7 +594,7 @@ function run(): void {
         while (batch.length % channels !== 0) batch.push(tail);
       }
       paintColor(canvas, staging, batch, channels);
-    } else if (isVideoId(frame.id)) {
+    } else if (isVideoId(frame.id) || isCotId(frame.id)) {
       while (batch.length < gridCount()) batch.push(frame);
       paint(canvas, staging, batch);
     } else {
@@ -578,13 +623,10 @@ function run(): void {
       renderStatus();
     }
     if (framesSent % 15 === 0) renderStatus();
-    nextAt += interval;
-    let skipped = 0;
-    if (now - nextAt > 3 * interval) {
-      skipped = Math.floor((now - nextAt) / interval);
-      nextAt = now + interval;
-    }
-    paintClock?.noteSwap(now, skipped);
+    const hold = isCotId(frame.id) ? Math.max(symbolHoldMs(fps(), false), 600) : symbolHoldMs(fps(), isVideoId(frame.id));
+    paintHoldUntil = now + hold;
+    nextAt = paintHoldUntil;
+    paintClock?.noteSwap(now, 0);
     publishPaint();
   };
   requestAnimationFrame(tick);
@@ -722,6 +764,7 @@ export function startVideoCarrier(): void {
   videoAired = 0;
   videoHoldUntil = 0;
   videoStill = null;
+  cotStill = null;
   clearVideoTimer();
   if (!running) start();
   lookahead = [];
@@ -738,6 +781,7 @@ export function stopVideoCarrier(): void {
   videoBusy = false;
   videoHoldUntil = 0;
   videoStill = null;
+  cotStill = null;
   clearVideoTimer();
   if (videoItemId) dropVideo(videoItemId);
   framesLeft = 0;
@@ -773,6 +817,7 @@ export function stopTx(): void {
   paused = false;
   onAirId = null;
   lookahead = [];
+  pendingCot.clear();
   wake.release();
   setStage(false);
   logEvent("info", "diode.log.txStopped", { frames: framesSent, turns: turn });
@@ -805,8 +850,10 @@ function syncGridButtons(): void {
 
 /** A new grid size is a new block size, so every session on air starts over. */
 function retargetGrid(): void {
-  qrVersion = undefined;
+  paintHoldUntil = 0;
+  pendingCot.clear();
   videoStill = null;
+  cotStill = null;
   if (videoItemId) dropVideo(videoItemId);
   prepared.clear();
   lookahead = [];
@@ -841,14 +888,41 @@ export async function queueCotEvent(xml: string): Promise<{ ok: boolean; reason:
   noteGenerated();
   const verdict = acceptLabXml(xml, "out");
   if (!verdict.ok) return { ok: false, reason: verdict.reason };
+  const uid = verdict.event.uid;
   const bytes = new TextEncoder().encode(xml);
-  const queued = await enqueue(new Blob([bytes]), COT_FILENAME, COT_MIME);
+  const blob = new Blob([bytes]);
+  const legacy = items.filter((item) => item.mime === COT_MIME && !item.cotUid);
+  for (const old of legacy) await removeItem(old.id);
+  const current = items.find((item) => item.cotUid === uid);
+  if (current) {
+    await replaceCotItem(current, blob);
+    noteQueued();
+    return { ok: true, reason: uid };
+  }
+  const queued = await enqueue(blob, COT_FILENAME, COT_MIME, uid);
   if (!queued) return { ok: false, reason: "queue" };
   noteQueued();
-  return { ok: true, reason: verdict.event.uid };
+  return { ok: true, reason: uid };
 }
 
-async function enqueue(data: Blob, name: string, mime: string): Promise<boolean> {
+async function replaceCotItem(item: QueueItem, data: Blob): Promise<void> {
+  item.data = data;
+  item.size = data.size;
+  if (currentId === item.id && framesLeft > 0 && prepared.has(item.id)) {
+    pendingCot.set(item.id, data);
+    return;
+  }
+  pendingCot.delete(item.id);
+  prepared.delete(item.id);
+  states.delete(item.id);
+  failures.delete(item.id);
+  lookahead = lookahead.filter((frame) => frame.id !== item.id);
+  if (cotStill?.id === item.id) cotStill = null;
+  if (running) void prepare(item);
+  renderQueue();
+}
+
+async function enqueue(data: Blob, name: string, mime: string, cotUid?: string): Promise<boolean> {
   const verdict = checkPolicy(currentPolicy(), { filename: name, size: data.size });
   if (!verdict.ok) {
     const key = verdict.reason === "size" ? "diode.tx.rejectSize" : "diode.tx.rejectType";
@@ -868,9 +942,10 @@ async function enqueue(data: Blob, name: string, mime: string): Promise<boolean>
     size: data.size,
     data,
     addedAt: uniqueAddedAt(),
+    ...(cotUid ? { cotUid } : {}),
   };
   try {
-    await addQueueItem(item);
+    if (mime !== COT_MIME) await addQueueItem(item);
   } catch (error) {
     showBanner("dx-error", t("diode.storeError", { msg: error instanceof Error ? error.message : String(error) }));
     return false;
@@ -1150,6 +1225,11 @@ export async function mountTx(): Promise<void> {
     document.addEventListener("visibilitychange", onVisibility);
     try {
       items = await listQueue();
+      const stale = items.filter((item) => item.mime === COT_MIME).map((item) => item.id);
+      if (stale.length) {
+        items = items.filter((item) => item.mime !== COT_MIME);
+        void removeQueueItems(stale);
+      }
     } catch (error) {
       showBanner("dx-error", t("diode.storeError", { msg: error instanceof Error ? error.message : String(error) }));
     }

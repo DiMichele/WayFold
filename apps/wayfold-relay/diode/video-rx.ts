@@ -34,6 +34,8 @@ function draw(frame: VideoFrame): void {
   }
   const ctx = canvas.getContext("2d");
   ctx?.drawImage(frame, 0, 0, canvas.width, canvas.height);
+  const live = canvas.closest(".diode-video-live");
+  if (live instanceof HTMLElement) live.hidden = false;
   const wait = el("dr-video-wait");
   if (wait) wait.hidden = true;
 }
