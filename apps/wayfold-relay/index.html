@@ -68,8 +68,8 @@
 
       <nav class="mode-nav" id="mode-nav" aria-label="Mode">
         <button type="button" class="mode-btn" data-mode-btn="send" data-mode-family="files" data-i18n="nav.files">File transfer</button>
-        <button type="button" class="mode-btn" data-mode-btn="diode" data-i18n="nav.diode">One-way link</button>
-        <button type="button" class="mode-btn" data-mode-btn="net" data-i18n="nav.net">Two-way link</button>
+        <button type="button" class="mode-btn" data-mode-btn="diode" data-i18n="nav.diode">Optical diode</button>
+        <button type="button" class="mode-btn" data-mode-btn="net" data-i18n="nav.net">Optical network</button>
       </nav>
 
       <div class="tb-actions">
@@ -88,97 +88,74 @@
 
     <main class="app-shell">
       <section id="view-home" class="view view-home">
-        <div class="home-board">
-          <header class="home-hero">
-            <p class="home-brand">wayfold <span class="brand-suffix">relay</span></p>
-            <h1 class="home-title" data-i18n="home.title">Pass a file from one screen to another.</h1>
-            <p class="home-lead" data-i18n="home.lead">No Wi‑Fi, no cable, no upload — just a QR between two devices held close.</p>
-            <p class="home-footnote" data-i18n="home.footnote">Keep the camera pointed at the sender screen until the file is ready.</p>
-          </header>
+        <header class="lanes-head">
+          <h1 class="lanes-title" data-i18n="home.title">Choose how it crosses.</h1>
+          <p class="lanes-lead" data-i18n="home.lead">A file once, a stream one way, or data both ways.</p>
+        </header>
 
-          <div class="home-visual" aria-hidden="true">
-            <div class="demo-stage">
-              <figure class="demo-panel">
-                <div class="demo-monitor">
-                  <div class="demo-monitor-screen">
-                    <img class="demo-qr-img" src="/img/demo-qr.png" width="160" height="160" alt="" decoding="async" />
-                  </div>
-                  <div class="demo-monitor-chin"></div>
-                  <div class="demo-monitor-stand"></div>
-                  <div class="demo-monitor-base"></div>
-                </div>
-                <figcaption class="demo-cap">
-                  <span class="demo-cap-kicker" data-i18n="nav.send">Send</span>
-                  <span class="demo-cap-text" data-i18n="home.demoSend">QR on the screen</span>
-                </figcaption>
-              </figure>
-
-              <div class="demo-link">
-                <div class="demo-beam"></div>
-                <span class="demo-link-label" data-i18n="home.demoLink">By light</span>
-              </div>
-
-              <figure class="demo-panel">
-                <div class="demo-phone">
-                  <div class="demo-phone-shell">
-                    <div class="demo-phone-speaker"></div>
-                    <div class="demo-phone-screen">
-                      <img class="demo-qr-img demo-qr-img--scan" src="/img/demo-qr.png" width="96" height="96" alt="" decoding="async" />
-                      <span class="demo-scan-reticle"></span>
-                      <span class="demo-scan-line"></span>
-                    </div>
-                  </div>
-                </div>
-                <figcaption class="demo-cap">
-                  <span class="demo-cap-kicker" data-i18n="nav.receive">Receive</span>
-                  <span class="demo-cap-text" data-i18n="home.demoRecv">Scan with the camera</span>
-                </figcaption>
-              </figure>
+        <div class="lanes">
+          <section class="lane lane--file">
+            <div class="lane-top">
+              <h2 class="lane-name" data-i18n="nav.files">File transfer</h2>
+              <span class="lane-tag" data-i18n="home.fileTag">One pass</span>
             </div>
-          </div>
+            <div class="lane-fig" aria-hidden="true">
+              <span class="fig-qr"><img src="/img/demo-qr.png" width="160" height="160" alt="" decoding="async" /></span>
+              <span class="fig-arrow"><span class="fig-arrow-track"><i></i></span></span>
+              <span class="fig-cam"><span class="fig-scan"></span></span>
+            </div>
+            <p class="lane-hint" data-i18n="home.filesHint">One file, once. One device sends, the other reads it.</p>
+            <div class="lane-actions">
+              <a class="lane-go lane-go--tx" href="./send/" data-mode-link="send">
+                <strong data-i18n="nav.send">Send</strong>
+                <span data-i18n="home.stepSend">On this device</span>
+              </a>
+              <a class="lane-go lane-go--rx" href="./receive/" data-mode-link="receive">
+                <strong data-i18n="nav.receive">Receive</strong>
+                <span data-i18n="home.stepRecv">On the other device</span>
+              </a>
+            </div>
+          </section>
+
+          <a class="lane lane--diode" href="./#diode" data-mode-link="diode">
+            <div class="lane-top">
+              <h2 class="lane-name" data-i18n="nav.diode">Optical diode</h2>
+              <span class="lane-meta">
+                <span class="lane-tag" data-i18n="home.stepDiode">One way</span>
+                <span class="lane-lab" data-i18n="home.lab">Experimental</span>
+              </span>
+            </div>
+            <span class="lane-fig" aria-hidden="true">
+              <span class="fig-screen"><i></i><i></i><i></i></span>
+              <span class="fig-arrow"><span class="fig-arrow-track"><i></i></span></span>
+              <span class="fig-cam fig-cam--listen"></span>
+            </span>
+            <span class="lane-hint" data-i18n="home.diodeHint">Messages, files or video. The screen transmits, the camera listens.</span>
+            <span class="lane-enter" data-i18n="home.enter">Open</span>
+          </a>
+
+          <a class="lane lane--net" href="./#net" data-mode-link="net">
+            <div class="lane-top">
+              <h2 class="lane-name" data-i18n="nav.net">Optical network</h2>
+              <span class="lane-meta">
+                <span class="lane-tag" data-i18n="home.stepNet">Both ways</span>
+                <span class="lane-lab" data-i18n="home.lab">Experimental</span>
+              </span>
+            </div>
+            <span class="lane-fig lane-fig--both" aria-hidden="true">
+              <span class="fig-node"><span class="fig-node-screen"></span><span class="fig-node-cam"></span></span>
+              <span class="fig-pair">
+                <span class="fig-arrow fig-arrow--go"><span class="fig-arrow-track"><i></i></span></span>
+                <span class="fig-arrow fig-arrow--back"><span class="fig-arrow-track"><i></i></span></span>
+              </span>
+              <span class="fig-node"><span class="fig-node-screen"></span><span class="fig-node-cam"></span></span>
+            </span>
+            <span class="lane-hint" data-i18n="home.netHint">The two PCs exchange data: each shows QR codes and reads the other’s.</span>
+            <span class="lane-enter" data-i18n="home.enter">Open</span>
+          </a>
         </div>
 
-        <div class="choice-list">
-          <div class="choice choice--send choice--files">
-            <span class="choice-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="M9 15l3-3 3 3"/></svg>
-            </span>
-            <span class="choice-body">
-              <span class="choice-kicker" data-i18n="nav.files">File transfer</span>
-              <span class="choice-hint" data-i18n="home.filesHint"></span>
-              <span class="choice-actions">
-                <a class="choice-action" href="./send/" data-mode-link="send">
-                  <strong data-i18n="nav.send">Send</strong>
-                  <span data-i18n="home.stepSend">On this device</span>
-                </a>
-                <a class="choice-action" href="./receive/" data-mode-link="receive">
-                  <strong data-i18n="nav.receive">Receive</strong>
-                  <span data-i18n="home.stepRecv">On the other device</span>
-                </a>
-              </span>
-            </span>
-          </div>
-          <a class="choice choice--diode" href="./#diode" data-mode-link="diode">
-            <span class="choice-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M4 12h12m0 0-4-4m4 4-4 4"/><path d="M20 5v14"/></svg>
-            </span>
-            <span class="choice-body">
-              <span class="choice-kicker" data-i18n="nav.diode">Diode</span>
-              <span class="choice-hint" data-i18n="home.diodeHint"></span>
-              <span class="choice-step" data-i18n="home.stepDiode">Experimental · one way</span>
-            </span>
-          </a>
-          <a class="choice choice--net" href="./#net" data-mode-link="net">
-            <span class="choice-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24"><path d="M4 9h13m0 0-3-3m3 3-3 3"/><path d="M20 15H7m0 0 3-3m-3 3 3 3"/></svg>
-            </span>
-            <span class="choice-body">
-              <span class="choice-kicker" data-i18n="nav.net">Network</span>
-              <span class="choice-hint" data-i18n="home.netHint"></span>
-              <span class="choice-step" data-i18n="home.stepNet">Experimental · two ways</span>
-            </span>
-          </a>
-        </div>
+        <p class="lanes-note" data-i18n="home.footnote">Keep the devices close, 20–40 cm apart. There is no network between them.</p>
       </section>
 
       <section id="view-send" class="view" hidden>
