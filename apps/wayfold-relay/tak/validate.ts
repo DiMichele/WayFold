@@ -1,11 +1,13 @@
-import { isHostileType } from "./allowlist.ts";
 import type { LabEvent } from "./event.ts";
 
-export const MAX_COT_BYTES = 1536;
-const UID_RE = /^lab-[a-z0-9-]{1,32}$/;
-const CALLSIGN_RE = /^LAB-[A-Z0-9-]{1,32}$/;
-const TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-const REMARK_RE = /^[\x20-\x7e]{1,80}$/;
+export const MAX_COT_BYTES = 4096;
+const UID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+const TYPE_RE = /^[A-Za-z0-9-]{1,64}$/;
+const HOW_RE = /^[hm](-[A-Za-z0-9]+)*$/;
+const CALLSIGN_RE = /^[\x20-\x7e]{1,64}$/;
+const TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
+const REMARK_RE = /^[\x20-\x7e]{0,200}$/;
+const XML_DECL = /^<\?xml version="1\.0"( encoding="[Uu][Tt][Ff]-8")?( standalone="yes")?\?>$/;
 
 export interface ValidateOptions {
   now: number;
@@ -45,7 +47,7 @@ export function validateCot(xml: string, options: ValidateOptions): CotVerdict {
     const end = body.indexOf("?>");
     if (end < 0) return { ok: false, reason: "xml" };
     const decl = body.slice(0, end + 2);
-    if (decl !== `<?xml version="1.0" encoding="UTF-8"?>`) return { ok: false, reason: "xml" };
+    if (!XML_DECL.test(decl)) return { ok: false, reason: "xml" };
     body = body.slice(end + 2).trim();
   }
   if (body.includes("<?")) return { ok: false, reason: "xml" };
@@ -64,14 +66,14 @@ function parseTag(source: string): Tag | null {
   const close = source.startsWith("</");
   const empty = source.endsWith("/>");
   const inner = source.slice(close ? 2 : 1, empty ? -2 : -1).trim();
-  const nameMatch = /^([A-Za-z][A-Za-z0-9]*)([\s\S]*)$/.exec(inner);
+  const nameMatch = /^([_A-Za-z][_A-Za-z0-9]*)([\s\S]*)$/.exec(inner);
   if (!nameMatch) return null;
   const name = nameMatch[1]!;
   const rest = nameMatch[2] ?? "";
   if (close && rest.trim() !== "") return null;
   const attrs: Record<string, string> = {};
   if (!close) {
-    const re = /([A-Za-z][A-Za-z0-9]*)="([^"]*)"/g;
+    const re = /([_A-Za-z][_A-Za-z0-9]*)="([^"]*)"/g;
     let last = 0;
     for (const match of rest.matchAll(re)) {
       const index = match.index ?? 0;
@@ -115,14 +117,13 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
     return { ok: false, reason: "event" };
   }
   const attrs = event.tag.attrs;
-  if (!sameKeys(attrs, ["version", "uid", "type", "time", "start", "stale", "how"])) {
-    return { ok: false, reason: "event" };
+  for (const key of ["version", "uid", "type", "time", "start", "stale", "how"]) {
+    if (!attrs[key]) return { ok: false, reason: "event" };
   }
   if (attrs.version !== "2.0") return { ok: false, reason: "version" };
-  if (!attrs.uid || !UID_RE.test(attrs.uid)) return { ok: false, reason: "uid" };
-  if (!attrs.type || isHostileType(attrs.type)) return { ok: false, reason: "hostile" };
-  if (!options.allow.includes(attrs.type)) return { ok: false, reason: "type" };
-  if (attrs.how !== "h-e" && attrs.how !== "m-g") return { ok: false, reason: "how" };
+  if (!UID_RE.test(attrs.uid ?? "")) return { ok: false, reason: "uid" };
+  if (!TYPE_RE.test(attrs.type ?? "") || attrs.type!.startsWith("t-")) return { ok: false, reason: "type" };
+  if (!HOW_RE.test(attrs.how ?? "")) return { ok: false, reason: "how" };
   for (const key of ["time", "start", "stale"] as const) {
     if (!attrs[key] || !TIME_RE.test(attrs[key])) return { ok: false, reason: "time" };
   }
@@ -154,7 +155,8 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
   }
   for (const key of Object.keys(point.tag.attrs)) {
     if (key !== "lat" && key !== "lon" && key !== "hae" && key !== "ce" && key !== "le") {
-      return { ok: false, reason: "point" };
+      const extra = point.tag.attrs[key] ?? "";
+      if (!/^[\x20-\x7e]{0,64}$/.test(extra)) return { ok: false, reason: "point" };
     }
   }
   let cursor = point.next;
@@ -188,27 +190,32 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
     if (seen.has(child.tag.name)) return { ok: false, reason: "detail" };
     seen.add(child.tag.name);
     if (child.tag.name === "contact") {
-      if (!child.tag.empty && !consumeClose(body, child)) return { ok: false, reason: "callsign" };
-      if (!sameKeys(child.tag.attrs, ["callsign"])) return { ok: false, reason: "callsign" };
-      if (!CALLSIGN_RE.test(child.tag.attrs.callsign ?? "")) return { ok: false, reason: "callsign" };
-      callsign = child.tag.attrs.callsign!;
-      cursor = after(body, child);
+      if (!child.tag.empty && skipElement(body, child) === null) return { ok: false, reason: "callsign" };
+      const name = child.tag.attrs.callsign ?? "";
+      if (name && CALLSIGN_RE.test(name)) callsign = name;
+      cursor = child.tag.empty ? child.next : skipElement(body, child) ?? child.next;
     } else if (child.tag.name === "remarks") {
-      if (child.tag.empty || Object.keys(child.tag.attrs).length !== 0) return { ok: false, reason: "remarks" };
+      if (child.tag.empty) {
+        cursor = child.next;
+        continue;
+      }
+      if (Object.keys(child.tag.attrs).length !== 0) return { ok: false, reason: "remarks" };
       const close = nextTag(body, child.next);
       if (!close || !close.tag.close || close.tag.name !== "remarks") return { ok: false, reason: "remarks" };
       remarks = close.text;
-      if (!REMARK_RE.test(remarks) || !remarks.includes("FICTIONAL")) return { ok: false, reason: "remarks" };
+      if (!REMARK_RE.test(remarks)) return { ok: false, reason: "remarks" };
       cursor = close.next;
     } else if (child.tag.name === "precisionlocation" || child.tag.name === "status") {
       if (!allowedLeaf(child.tag)) return { ok: false, reason: "detail" };
-      if (!child.tag.empty && !consumeClose(body, child)) return { ok: false, reason: "detail" };
-      cursor = after(body, child);
+      if (!child.tag.empty && skipElement(body, child) === null) return { ok: false, reason: "detail" };
+      cursor = child.tag.empty ? child.next : skipElement(body, child) ?? child.next;
     } else {
-      return { ok: false, reason: "detail" };
+      const next = skipElement(body, child);
+      if (next === null) return { ok: false, reason: "detail" };
+      cursor = next;
     }
   }
-  if (!callsign || !remarks) return { ok: false, reason: "detail" };
+  if (!callsign) callsign = attrs.uid!;
   const tail = nextTag(body, cursor);
   if (!tail || tail.text.trim() !== "" || !tail.tag.close || tail.tag.name !== "event") {
     return { ok: false, reason: "event" };
@@ -232,6 +239,20 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
   };
 }
 
+function skipElement(body: string, open: { tag: Tag; next: number }): number | null {
+  if (open.tag.empty) return open.next;
+  let depth = 1;
+  let cursor = open.next;
+  while (depth > 0) {
+    const next = nextTag(body, cursor);
+    if (!next) return null;
+    if (!next.tag.close && !next.tag.empty) depth += 1;
+    if (next.tag.close) depth -= 1;
+    cursor = next.next;
+  }
+  return cursor;
+}
+
 function allowedLeaf(tag: Tag): boolean {
   if (tag.name === "status") {
     const battery = tag.attrs.battery;
@@ -239,16 +260,4 @@ function allowedLeaf(tag: Tag): boolean {
   }
   const keys = Object.keys(tag.attrs);
   return keys.every((key) => key === "altsrc" || key === "geopointsrc") && keys.every((key) => /^[A-Za-z0-9_-]{1,24}$/.test(tag.attrs[key] ?? ""));
-}
-
-function consumeClose(body: string, open: { tag: Tag; next: number }): boolean {
-  if (open.tag.empty) return true;
-  const close = nextTag(body, open.next);
-  return !!close && close.text.trim() === "" && close.tag.close && close.tag.name === open.tag.name;
-}
-
-function after(body: string, open: { tag: Tag; next: number }): number {
-  if (open.tag.empty) return open.next;
-  const close = nextTag(body, open.next);
-  return close?.next ?? open.next;
 }

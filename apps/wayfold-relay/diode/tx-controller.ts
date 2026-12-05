@@ -3,6 +3,7 @@ import { fileMime, packEnvelope } from "../shared/envelope.ts";
 import { COT_FILENAME, COT_MIME } from "../tak/diode-adapter.ts";
 import { acceptLabXml, noteCotPresented, noteGenerated, noteQueued } from "../tak/lab.ts";
 import { paintTakPanels } from "../tak/panel.ts";
+import { startLiveIntake } from "../tak/live.ts";
 import { isReadFailure, readBlobBytes } from "../shared/read-blob.ts";
 import { LTEncoder } from "../shared/fountain.ts";
 import { t } from "../shared/i18n.ts";
@@ -98,6 +99,7 @@ const states = new Map<string, ItemState>();
 const failures = new Map<string, string>();
 
 let mounted = false;
+let stopLive: (() => void) | null = null;
 let wired = false;
 let running = false;
 let paused = false;
@@ -1239,10 +1241,14 @@ export async function mountTx(): Promise<void> {
   renderStatus();
   setStage(running && onAirId !== null);
   if (!running) start();
+  stopLive?.();
+  stopLive = startLiveIntake(queueCotEvent);
   el<HTMLInputElement>("dx-live-input")?.focus();
 }
 
 export function unmountTx(): void {
+  stopLive?.();
+  stopLive = null;
   stopTx();
   endOptSession();
   mounted = false;

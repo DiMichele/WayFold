@@ -4,19 +4,18 @@ Modulo applicativo per eventi CoT sintetici di laboratorio. Non è un tunnel IP.
 
 ## Decisioni
 
-- Si accetta solo XML CoT versione 0, un evento per messaggio, al massimo 1536 byte.
-- I tipi di default sono `b-m-p`, `a-f-G` e `a-n-G`. Un tipo `a-h` è sempre rifiutato.
-- L'uid inizia con `lab-`. Il callsign inizia con `LAB-`. La remark contiene `FICTIONAL`.
-- Le coordinate sintetiche di default sono `0.100000, 0.100000`. Se il punto porta `hae`, `ce` e `le`, il gateway li conserva. Un attributo di punto diverso da questi cinque è rifiutato.
+- Si accetta XML CoT, un evento per messaggio, al massimo 4096 byte. I controlli `t-` restano fuori.
+- Passano gli eventi reali già registrati in WinTAK: posizione, marker e simboli, con il loro uid, callsign e dettaglio. Il tipo `a-h` non è più scartato.
 - Il Diodo trasporta l'evento in una busta esistente con tipo `application/x-wf-cot`. Il ricevitore valida di nuovo.
-- La scheda TAK del Diodo può muovere fino a quattro marker fittizi. Ogni aggiornamento ha un `time` nuovo, quindi non è un duplicato. `hae`, `ce` e `le` restano quelli autorizzati. Il contatore «nel QR» cresce solo quando il simbolo è dipinto; «ricostruiti» e la velocità solo sul RX.
+- Sul PC che trasmette, `tak/cot-sink.mjs` legge il multicast CoT e la pagina TX lo mette nel QR. Sul PC che riceve, lo stesso processo lo rimanda a `127.0.0.1:4242`.
+- La scheda TAK del Diodo può ancora muovere fino a quattro marker fittizi. Non sono più l'unico traffico.
 - Il ponte, con il gateway attivo, ammette solo lo stream `cot` e chiude navigazione e socket di uscita di quella sessione.
 - Il Diodo non aggiunge cifratura. Il ponte riusa la sessione ottica già cifrata.
 - WinTAK-CIV si installa solo da un file con firma Authenticode valida e thumbprint presente in `lab/tak-civ/official-signers.json`. Nome e SHA-256 non bastano.
 
 ## Limiti
 
-- Nessun protobuf e nessun TAK Server. L'allowlist di default resta `b-m-p`, `a-f-G`, `a-n-G`.
+- Nessun protobuf e nessun TAK Server. I tipi reali passano; i controlli `t-` no.
 - WinTAK-CIV 5.8 ascolta il CoT su `0.0.0.0:4242`. Nel suo URI l'host è un gruppo multicast, non l'indirizzo di bind: `udp://127.0.0.1:4242` fallisce con WSA 10049.
 - Il profilo Optical Network ha un mux `cot` bidirezionale. Non è il trasporto di questo laboratorio.
 - La misura da schermo a fotocamera non è stata eseguita. Il report di laboratorio è `lab/tak-civ/verification-report.md`.

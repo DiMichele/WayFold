@@ -10,7 +10,7 @@ export const LAB_TYPE = "b-m-p";
 export interface LabEvent {
   uid: string;
   type: string;
-  how: "h-e" | "m-g";
+  how: string;
   time: string;
   start: string;
   stale: string;

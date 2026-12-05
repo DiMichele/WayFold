@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import { acceptLabXml, createLabState } from "../tak/lab.ts";
+import { MAX_EVENTS_PER_SECOND } from "../tak/policy.ts";
 import { advanceMarker, defaultMarkers, markerXml } from "../tak/sim.ts";
 
 const NOW = Date.parse("2026-11-28T18:00:00Z");
@@ -30,18 +31,22 @@ test("moving markers keep distinct times and the authorized altitude fields", ()
   assert.equal(state.reasons.duplicate, 1);
 });
 
-test("a third marker in the same second is rejected for rate, not stored as a duplicate", () => {
+test("one marker past the per-second limit is rejected for rate, not stored as a duplicate", () => {
   const state = createLabState();
-  const markers = [
-    ...defaultMarkers(),
-    { uid: "lab-sim-03", callsign: "LAB-SIM-03", lat: 0.102, lon: 0.1, courseDeg: 180, speedMps: 1 },
-  ];
+  const markers = Array.from({ length: MAX_EVENTS_PER_SECOND + 1 }, (_, index) => ({
+    uid: `lab-sim-${index}`,
+    callsign: `LAB-SIM-${index}`,
+    lat: 0.1 + index / 1000,
+    lon: 0.1,
+    courseDeg: 0,
+    speedMps: 1,
+  }));
   const verdicts = markers.map((marker) => acceptLabXml(markerXml(marker, NOW), "out", NOW, state));
   assert.equal(verdicts[0].ok, true);
-  assert.equal(verdicts[1].ok, true);
-  assert.equal(verdicts[2].ok, false);
-  if (!verdicts[2].ok) assert.equal(verdicts[2].reason, "rate");
-  assert.equal(state.validated, 2);
+  assert.equal(verdicts[MAX_EVENTS_PER_SECOND - 1].ok, true);
+  assert.equal(verdicts[MAX_EVENTS_PER_SECOND].ok, false);
+  if (!verdicts[MAX_EVENTS_PER_SECOND].ok) assert.equal(verdicts[MAX_EVENTS_PER_SECOND].reason, "rate");
+  assert.equal(state.validated, MAX_EVENTS_PER_SECOND);
 });
 
 test("the simulator does not read a device location", () => {

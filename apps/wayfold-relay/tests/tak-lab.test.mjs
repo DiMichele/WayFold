@@ -8,7 +8,8 @@ import { LAB_UID, serializeEvent, syntheticXml } from "../tak/event.ts";
 import { CotDeframer, packFrame, unpackFrame } from "../tak/frame.ts";
 import { admitHost, opensIpSocket } from "../tak/gate.ts";
 import { acceptLabXml, createLabState, latestByUid } from "../tak/lab.ts";
-import { validateCot, validateCotBytes } from "../tak/validate.ts";
+import { MAX_EVENTS_PER_SECOND } from "../tak/policy.ts";
+import { validateCot, validateCotBytes, MAX_COT_BYTES } from "../tak/validate.ts";
 
 const NOW = Date.parse("2026-11-28T18:00:00Z");
 const fixtures = JSON.parse(readFileSync(new URL("../tak/fixtures/synthetic-events.json", import.meta.url), "utf8"));
@@ -34,16 +35,15 @@ test("protobuf magic, oversize payload and rate limit are rejected", () => {
   assert.equal(proto.ok, false);
   if (!proto.ok) assert.equal(proto.reason, "protobuf");
 
-  const huge = validateCot("x".repeat(1537), { now: NOW, allow: DEFAULT_ALLOW });
+  const huge = validateCot("x".repeat(MAX_COT_BYTES + 1), { now: NOW, allow: DEFAULT_ALLOW });
   assert.equal(huge.ok, false);
   if (!huge.ok) assert.equal(huge.reason, "size");
 
   const state = createLabState();
-  assert.equal(acceptLabXml(syntheticXml(NOW, "lab-marker-01"), "in", NOW, state).ok, true);
-  const snaps = state.received;
-  assert.equal(snaps[0]?.uid, "lab-marker-01");
-  assert.equal(acceptLabXml(syntheticXml(NOW, "lab-marker-02"), "in", NOW, state).ok, true);
-  const limited = acceptLabXml(syntheticXml(NOW, "lab-marker-03"), "in", NOW, state);
+  for (let i = 0; i < MAX_EVENTS_PER_SECOND; i++) {
+    assert.equal(acceptLabXml(syntheticXml(NOW, `lab-marker-0${i}`), "in", NOW, state).ok, true);
+  }
+  const limited = acceptLabXml(syntheticXml(NOW, "lab-marker-99"), "in", NOW, state);
   assert.equal(limited.ok, false);
   if (!limited.ok) assert.equal(limited.reason, "rate");
 });
@@ -162,16 +162,37 @@ test("authorized hae, ce and le survive validation and the diode envelope", asyn
   assert.equal(back.event.le, 4);
 });
 
-test("the receiver drops a hostile payload packed into a well-formed envelope", async () => {
+test("a real registered event, including a hostile symbol, crosses the envelope", async () => {
   const hostile = fixtures.cases.find((item) => item.name === "hostile");
   assert.ok(hostile);
   const packed = await packEnvelope(new TextEncoder().encode(hostile.xml), "lab-event.cot", "application/x-wf-cot");
   const rx = createLabState();
   const verdict = await readCotEnvelope(packed.bytes, NOW, rx);
-  assert.equal(verdict.ok, false);
-  if (!verdict.ok) assert.equal(verdict.reason, "hostile");
-  assert.equal(rx.acceptedIn, 0);
-  assert.equal(rx.acceptedOut, 0);
+  assert.equal(verdict.ok, true);
+  if (verdict.ok) assert.equal(verdict.event.type, "a-h-G");
+  assert.equal(rx.acceptedIn, 1);
+});
+
+test("an ATAK position with its real uid, type and detail is accepted", () => {
+  const xml =
+    '<?xml version="1.0" encoding="utf-8" standalone="yes"?>' +
+    '<event version="2.0" uid="ANDROID-16af67a0dee54b02" type="a-f-G-U-C" time="2026-12-05T17:40:58.863Z" start="2026-12-05T17:40:58.863Z" stale="2026-12-05T17:47:13.863Z" how="h-e" access="Undefined">' +
+    '<point lat="42.092801" lon="11.800935" hae="134.382" ce="128.6" le="9999999.0"/>' +
+    '<detail><takv os="37" version="5.6.0.12" device="GOOGLE PIXEL 9" platform="ATAK-CIV"/>' +
+    '<contact endpoint="*:-1:stcp" callsign="LAB-ATAK-01"/>' +
+    '<uid Droid="LAB-ATAK-01"/>' +
+    '<precisionlocation altsrc="GPS" geopointsrc="GPS"/>' +
+    '<__group role="Team Member" name="Cyan"/>' +
+    '<status battery="29"/>' +
+    '<track course="151.3" speed="0.0"/>' +
+    "</detail></event>";
+  const verdict = validateCot(xml, { now: Date.parse("2026-12-05T17:41:00Z"), allow: DEFAULT_ALLOW });
+  assert.equal(verdict.ok, true);
+  if (verdict.ok) {
+    assert.equal(verdict.event.uid, "ANDROID-16af67a0dee54b02");
+    assert.equal(verdict.event.callsign, "LAB-ATAK-01");
+    assert.equal(verdict.event.lat, 42.092801);
+  }
 });
 
 test("a point without altitude leaves those fields unset, and invalid utf-8 never parses", () => {

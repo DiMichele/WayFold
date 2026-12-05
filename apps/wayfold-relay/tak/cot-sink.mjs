@@ -65,6 +65,7 @@ function serverFrame(text) {
 
 export function listenCotSink() {
   const udp = createSocket("udp4");
+  const live = new Set();
   const server = createServer((_req, res) => {
     res.writeHead(404);
     res.end();
@@ -72,7 +73,8 @@ export function listenCotSink() {
   server.on("upgrade", (req, socket) => {
     const origin = req.headers.origin || "";
     const key = req.headers["sec-websocket-key"];
-    if (req.url !== "/cot" || !key || !ALLOWED_ORIGIN.has(origin)) {
+    const path = req.url || "";
+    if ((path !== "/cot" && path !== "/live") || !key || !ALLOWED_ORIGIN.has(origin)) {
       socket.destroy();
       return;
     }
@@ -83,6 +85,13 @@ export function listenCotSink() {
         `Sec-WebSocket-Accept: ${acceptKey(key)}\r\n` +
         "\r\n",
     );
+    if (path === "/live") {
+      live.add(socket);
+      const drop = () => live.delete(socket);
+      socket.on("close", drop);
+      socket.on("error", drop);
+      return;
+    }
     let buffer = Buffer.alloc(0);
     socket.on("data", (chunk) => {
       buffer = Buffer.concat([buffer, chunk]);
@@ -103,7 +112,38 @@ export function listenCotSink() {
   });
   server.listen(PORT, TARGET_HOST, () => {
     console.log(`CoT sink on ws://${TARGET_HOST}:${PORT}/cot -> udp://${TARGET_HOST}:${TARGET_PORT}`);
+    console.log(`CoT live on ws://${TARGET_HOST}:${PORT}/live`);
   });
+  for (const source of [
+    ["239.2.3.1", 6969],
+    ["224.10.10.1", 17012],
+  ]) {
+    const group = source[0];
+    const port = source[1];
+    const inbound = createSocket({ type: "udp4", reuseAddr: true });
+    inbound.on("message", (msg) => {
+      const text = msg.toString("utf8").replace(/\0+$/g, "").trim();
+      if (!text || !reviewLabCot(text, Date.now()).ok) return;
+      const frame = serverFrame(text);
+      for (const client of live) {
+        try {
+          client.write(frame);
+        } catch {
+          live.delete(client);
+        }
+      }
+    });
+    inbound.on("error", (error) => {
+      console.error(`multicast ${group}:${port} ${error.message}`);
+    });
+    inbound.bind(port, () => {
+      try {
+        inbound.addMembership(group);
+      } catch (error) {
+        console.error(`join ${group} ${error.message}`);
+      }
+    });
+  }
   return server;
 }
 

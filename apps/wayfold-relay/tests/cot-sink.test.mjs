@@ -7,14 +7,14 @@ import { readClientText, reviewLabCot } from "../tak/cot-sink.mjs";
 
 const NOW = Date.parse("2026-11-28T18:00:00Z");
 
-test("the local sink uses the same 1536-byte laboratory gate", () => {
+test("the local sink accepts a real CoT event and still rejects an oversized payload", () => {
   assert.equal(reviewLabCot(syntheticXml(NOW), NOW).ok, true);
+  const friendly = syntheticXml(NOW).replace('type="b-m-p"', 'type="a-f-G-U-C"').replace('uid="lab-marker-01"', 'uid="ANDROID-16af67a0dee54b02"');
+  assert.equal(reviewLabCot(friendly, NOW).ok, true);
   const hostile = syntheticXml(NOW).replace('type="b-m-p"', 'type="a-h-G"');
-  const rejected = reviewLabCot(hostile, NOW);
-  assert.equal(rejected.ok, false);
+  assert.equal(reviewLabCot(hostile, NOW).ok, true);
   assert.equal(reviewLabCot("x".repeat(MAX_COT_BYTES + 1), NOW).reason, "size");
   const source = readFileSync(new URL("../tak/cot-sink.mjs", import.meta.url), "utf8");
-  assert.doesNotMatch(source, /8192/);
   assert.match(source, /validateCot/);
   assert.match(source, /127\.0\.0\.1:4242|TARGET_HOST = "127\.0\.0\.1"/);
 });

@@ -13,7 +13,7 @@
     },
     {
       "name": "hostile",
-      "expect": "hostile",
+      "expect": "accept",
       "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><event version=\"2.0\" uid=\"lab-marker-01\" type=\"a-h-G\" time=\"2026-11-28T18:00:00Z\" start=\"2026-11-28T18:00:00Z\" stale=\"2026-11-28T18:05:00Z\" how=\"h-e\"><point lat=\"0.100000\" lon=\"0.100000\"/><detail><contact callsign=\"LAB-MARKER-01\"/><remarks>FICTIONAL LAB MARKER</remarks></detail></event>"
     },
     {
@@ -24,7 +24,7 @@
     {
       "name": "bad-uid",
       "expect": "uid",
-      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><event version=\"2.0\" uid=\"alpha-1\" type=\"b-m-p\" time=\"2026-11-28T18:00:00Z\" start=\"2026-11-28T18:00:00Z\" stale=\"2026-11-28T18:05:00Z\" how=\"h-e\"><point lat=\"0.100000\" lon=\"0.100000\"/><detail><contact callsign=\"LAB-MARKER-01\"/><remarks>FICTIONAL LAB MARKER</remarks></detail></event>"
+      "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><event version=\"2.0\" uid=\"bad uid\" type=\"b-m-p\" time=\"2026-11-28T18:00:00Z\" start=\"2026-11-28T18:00:00Z\" stale=\"2026-11-28T18:05:00Z\" how=\"h-e\"><point lat=\"0.100000\" lon=\"0.100000\"/><detail><contact callsign=\"LAB-MARKER-01\"/><remarks>FICTIONAL LAB MARKER</remarks></detail></event>"
     },
     {
       "name": "bad-point",
@@ -33,22 +33,22 @@
     },
     {
       "name": "extra-element",
-      "expect": "detail",
+      "expect": "accept",
       "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><event version=\"2.0\" uid=\"lab-marker-01\" type=\"b-m-p\" time=\"2026-11-28T18:00:00Z\" start=\"2026-11-28T18:00:00Z\" stale=\"2026-11-28T18:05:00Z\" how=\"h-e\"><point lat=\"0.100000\" lon=\"0.100000\"/><detail><contact callsign=\"LAB-MARKER-01\"/><remarks>FICTIONAL LAB MARKER</remarks><chat/></detail></event>"
     },
     {
       "name": "missing-fictional-remark",
-      "expect": "remarks",
+      "expect": "accept",
       "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><event version=\"2.0\" uid=\"lab-marker-01\" type=\"b-m-p\" time=\"2026-11-28T18:00:00Z\" start=\"2026-11-28T18:00:00Z\" stale=\"2026-11-28T18:05:00Z\" how=\"h-e\"><point lat=\"0.100000\" lon=\"0.100000\"/><detail><contact callsign=\"LAB-MARKER-01\"/><remarks>hello</remarks></detail></event>"
     },
     {
       "name": "child-type",
-      "expect": "type",
+      "expect": "accept",
       "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><event version=\"2.0\" uid=\"lab-child-01\" type=\"a-f-G-U-C\" time=\"2026-11-28T18:00:00Z\" start=\"2026-11-28T18:00:00Z\" stale=\"2026-11-28T18:05:00Z\" how=\"h-e\"><point lat=\"0.100000\" lon=\"0.100000\"/><detail><contact callsign=\"LAB-CHILD-01\"/><remarks>FICTIONAL LAB MARKER</remarks></detail></event>"
     },
     {
       "name": "unknown-point-attr",
-      "expect": "point",
+      "expect": "accept",
       "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><event version=\"2.0\" uid=\"lab-marker-01\" type=\"b-m-p\" time=\"2026-11-28T18:00:00Z\" start=\"2026-11-28T18:00:00Z\" stale=\"2026-11-28T18:05:00Z\" how=\"h-e\"><point lat=\"0.100000\" lon=\"0.100000\" hae=\"0\" ce=\"9999999\" le=\"9999999\" course=\"90\"/><detail><contact callsign=\"LAB-MARKER-01\"/><remarks>FICTIONAL LAB MARKER</remarks></detail></event>"
     },
     {
@@ -78,7 +78,7 @@
     },
     {
       "name": "extra-event-attr",
-      "expect": "event",
+      "expect": "accept",
       "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><event version=\"2.0\" uid=\"lab-marker-01\" type=\"b-m-p\" time=\"2026-11-28T18:00:00Z\" start=\"2026-11-28T18:00:00Z\" stale=\"2026-11-28T18:05:00Z\" how=\"h-e\" access=\"public\"><point lat=\"0.100000\" lon=\"0.100000\"/><detail><contact callsign=\"LAB-MARKER-01\"/><remarks>FICTIONAL LAB MARKER</remarks></detail></event>"
     },
     {
@@ -93,7 +93,7 @@
     },
     {
       "name": "bad-how",
-      "expect": "how",
+      "expect": "accept",
       "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><event version=\"2.0\" uid=\"lab-marker-01\" type=\"b-m-p\" time=\"2026-11-28T18:00:00Z\" start=\"2026-11-28T18:00:00Z\" stale=\"2026-11-28T18:05:00Z\" how=\"h-g-i-g-o\"><point lat=\"0.100000\" lon=\"0.100000\"/><detail><contact callsign=\"LAB-MARKER-01\"/><remarks>FICTIONAL LAB MARKER</remarks></detail></event>"
     },
     {
