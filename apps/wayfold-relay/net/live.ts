@@ -9,7 +9,7 @@ import {
   splitVideoChunk,
 } from "../diode/video-wire.ts";
 import { isCotGatewayActive } from "../tak/lab.ts";
-import { mountTakPanel } from "../tak/panel.ts";
+import { mountNffiPanel, mountTakPanel } from "../tak/panel.ts";
 import type { LocalLink } from "./link.ts";
 
 const CHAT = 1;
@@ -20,7 +20,22 @@ const MAX_FILE = 2 * 1024 * 1024;
 const PAY_KEY = "wf-net-pay";
 const FPS_KEY = "wf-net-video-fps";
 
-type Pay = "chat" | "file" | "video" | "tak";
+type Pay = "chat" | "file" | "video" | "tak" | "nffi" | "web";
+
+let pay: Pay = "chat";
+const payListeners = new Set<(next: Pay) => void>();
+
+export function netPay(): Pay {
+  return pay;
+}
+
+export function onNetPay(listener: (next: Pay) => void): void {
+  payListeners.add(listener);
+}
+
+function isPay(value: string | null): value is Pay {
+  return value === "chat" || value === "file" || value === "video" || value === "tak" || value === "nffi" || value === "web";
+}
 
 let link: LocalLink | null = null;
 let wired = false;
@@ -50,7 +65,7 @@ function el<T extends HTMLElement = HTMLElement>(id: string): T | null {
 
 function videoFps(): number {
   const value = Number(el<HTMLSelectElement>("net-video-fps")?.value);
-  return value >= 1 && value <= 8 ? value : VIDEO_FPS;
+  return value >= 1 && value <= 15 ? value : VIDEO_FPS;
 }
 
 function pack(type: number, payload: Uint8Array): Uint8Array {
@@ -70,6 +85,7 @@ function flush(): void {
 }
 
 function setPay(next: Pay): void {
+  pay = next;
   try {
     localStorage.setItem(PAY_KEY, next);
   } catch {
@@ -83,6 +99,7 @@ function setPay(next: Pay): void {
   document.querySelectorAll<HTMLElement>("[data-net-panel]").forEach((panel) => {
     panel.hidden = panel.dataset.netPanel !== next;
   });
+  for (const listener of payListeners) listener(next);
 }
 
 function showNow(text: string): void {
@@ -354,12 +371,13 @@ function wire(): void {
       return null;
     }
   })();
-  setPay(saved === "file" || saved === "video" || saved === "tak" ? saved : "chat");
+  setPay(isPay(saved) ? saved : "chat");
   mountTakPanel("net");
+  mountNffiPanel();
   document.querySelectorAll<HTMLButtonElement>("[data-net-pay]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      const next = btn.dataset.netPay;
-      if (next === "chat" || next === "file" || next === "video" || next === "tak") setPay(next);
+      const next = btn.dataset.netPay ?? null;
+      if (isPay(next)) setPay(next);
     });
   });
   const fps = el<HTMLSelectElement>("net-video-fps");
@@ -415,8 +433,9 @@ export function syncDesk(next: LocalLink | null, up: boolean): void {
   link?.setDeskReceiver(onDesk);
   if (link) link.onDeskReady = flush;
   if (up && link?.role === "join") {
-    if (isCotGatewayActive()) void link.ensureCot();
-    else void link.ensureDesk();
+    void link.ensureCot();
+    void link.ensureNffi();
+    if (!isCotGatewayActive()) void link.ensureDesk();
   }
   if (!up) {
     stopVideo();

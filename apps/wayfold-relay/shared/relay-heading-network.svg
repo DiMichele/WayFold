@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 452 80" width="452" height="80">
+<defs>
+  <filter id="bloom" x="-40%" y="-120%" width="180%" height="340%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="5"/></filter>
+  <linearGradient id="track"><stop stop-color="#9bbd26" stop-opacity="0"/><stop offset=".5" stop-color="#9bbd26" stop-opacity=".4"/><stop offset="1" stop-color="#f8ffae"/></linearGradient>
+  <linearGradient id="spread"><stop stop-color="#e9fc48" stop-opacity=".26"/><stop offset=".38" stop-color="#e9fc48" stop-opacity=".57"/><stop offset="1" stop-color="#9bbd26" stop-opacity="0"/></linearGradient>
+  <linearGradient id="return" x1="1" x2="0"><stop stop-color="#9bbd26" stop-opacity="0"/><stop offset=".5" stop-color="#e9fc48" stop-opacity=".7"/><stop offset="1" stop-color="#f8ffae"/></linearGradient></defs>
+
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M12 40h423" stroke="#9bbd26" opacity=".28" stroke-dasharray="2 8"/>
+    <g filter="url(#bloom)" stroke-width="8" opacity=".55">
+      <path d="M18 27H420m-12-10 12 10-12 10" stroke="url(#track)"/>
+      <path d="M434 53H82m12-10L82 53l12 10" stroke="url(#return)"/>
+    </g>
+    <g stroke-width="3">
+      <path d="M18 27H420m-12-10 12 10-12 10" stroke="url(#track)"/>
+      <path d="M434 53H82m12-10L82 53l12 10" stroke="url(#return)"/>
+    </g>
+  </g>
+</svg>

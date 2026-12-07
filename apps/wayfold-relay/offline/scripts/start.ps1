@@ -19,10 +19,11 @@ else {
 
 if (-not $node) {
   Write-Host "ERRORE: Node.js non trovato." -ForegroundColor Red
-  Write-Host "Usa la cartella node inclusa nello zip oppure installa Node 18+." -ForegroundColor Yellow
+  Write-Host "Usa la cartella node inclusa nello zip oppure installa Node 22.14 o superiore." -ForegroundColor Yellow
   exit 1
 }
 
 Write-Host "Avvio server locale (http://localhost:8080 e porta 8443)..." -ForegroundColor Cyan
 Start-Job { Start-Sleep -Seconds 2; Start-Process "http://localhost:8080/" } | Out-Null
-& $node $Serve $Dist
+& $node --experimental-strip-types $Serve $Dist
+exit $LASTEXITCODE

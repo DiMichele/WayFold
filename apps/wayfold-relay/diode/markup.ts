@@ -1,4 +1,4 @@
-import { takPanelHtml } from "../tak/panel.ts";
+import { nffiPanelHtml, takPanelHtml } from "../tak/panel.ts";
 
 // The three HTML shells (index, send, receive) share one SPA; the Diode view
 // is injected here so it exists in every shell without a fourth copy of the markup.
@@ -18,6 +18,21 @@ const VIEW = `
 
     <div class="diode-panel" id="dx-panel" hidden>
       <div class="banner banner--error" id="dx-error" hidden role="alert"></div>
+      <div class="xfer-actions diode-transport">
+        <button type="button" id="dx-start" class="btn-primary" data-i18n="diode.tx.start">Start transmitting</button>
+        <button type="button" id="dx-pause" class="btn-secondary btn-icon-text" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5h3.2v14H6.5zm7.8 0h3.2v14h-3.2z"/></svg>
+          <span data-i18n="xfer.pause">Pause</span>
+        </button>
+        <button type="button" id="dx-resume" class="btn-primary btn-icon-text" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>
+          <span data-i18n="xfer.resume">Resume</span>
+        </button>
+        <button type="button" id="dx-stop" class="btn-ghost btn-icon-text btn-stop" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+          <span data-i18n="diode.stop">Stop</span>
+        </button>
+      </div>
 
       <div class="diode-payload">
         <h2 data-i18n="diode.pay.label">What to send</h2>
@@ -32,7 +47,10 @@ const VIEW = `
             <span data-i18n="diode.video.title">Video</span>
           </button>
           <button type="button" class="diode-pay-btn" role="tab" data-diode-pay="tak" aria-selected="false">
-            <span data-i18n="diode.pay.tak">TAK</span>
+            <span data-i18n="diode.pay.tak">CoT</span>
+          </button>
+          <button type="button" class="diode-pay-btn" role="tab" data-diode-pay="nffi" aria-selected="false">
+            <span data-i18n="diode.pay.nffi">NFFI</span>
           </button>
         </div>
 
@@ -58,7 +76,7 @@ const VIEW = `
           <div class="diode-video-row">
             <video id="dx-video-preview" class="diode-video-preview" muted playsinline autoplay hidden></video>
             <div class="diode-video-actions">
-              <label class="diode-fps" data-i18n-title="diode.video.fpsTip">
+              <div class="diode-fps" data-i18n-title="diode.video.fpsTip">
                 <select id="dx-video-fps" data-i18n-aria="diode.video.fps">
                   <option value="1">1</option>
                   <option value="2" selected>2</option>
@@ -66,9 +84,12 @@ const VIEW = `
                   <option value="4">4</option>
                   <option value="5">5</option>
                   <option value="8">8</option>
+                  <option value="10">10</option>
+                  <option value="12">12</option>
+                  <option value="15">15</option>
                 </select>
                 <span class="diode-fps-unit" data-i18n="diode.tx.fpsUnit">fps</span>
-              </label>
+              </div>
               <button type="button" id="dx-video-start" class="btn-primary" data-i18n="diode.video.start">Start video</button>
               <button type="button" id="dx-video-flip" class="btn-secondary" hidden data-i18n="diode.video.flip">Flip camera</button>
               <button type="button" id="dx-video-stop" class="btn-ghost" hidden data-i18n="diode.video.stop">Stop video</button>
@@ -76,6 +97,7 @@ const VIEW = `
           </div>
         </section>
         ${takPanelHtml("diode")}
+        ${nffiPanelHtml("diode")}
       </div>
 
       <section class="diode-block diode-screen">
@@ -87,15 +109,15 @@ const VIEW = `
               <button type="button" class="segmented-btn" data-diode-grid="2" aria-pressed="false">2</button>
               <button type="button" class="segmented-btn" data-diode-grid="4" aria-pressed="false">4</button>
             </div>
-            <label class="diode-screen-group">
+            <div class="diode-screen-group">
               <span class="layout-label" data-i18n="color.profile">Optical profile</span>
               <select id="dx-color">
-                <option value="mono" selected data-i18n="color.mono">Mono</option>
+                <option value="mono" selected data-i18n="color.mono">Classic</option>
                 <option value="color2" data-i18n="color.color2">Color 2 (experimental)</option>
                 <option value="rgb3" data-i18n="color.rgb3">RGB 3 (experimental)</option>
               </select>
               <span id="dx-color-status" class="layout-hint"></span>
-            </label>
+            </div>
             <p id="color-hint-diode" class="layout-hint" hidden></p>
             <select id="dx-grid" hidden>
               <option value="1" selected>1</option>
@@ -103,34 +125,25 @@ const VIEW = `
               <option value="4">4</option>
             </select>
           </div>
-          <label class="diode-screen-group">
+          <div class="diode-screen-group">
             <span class="layout-label" data-i18n="diode.tx.fps" data-i18n-title="diode.tx.fpsTip">Speed</span>
             <span class="diode-fps">
               <select id="dx-fps" data-i18n-aria="diode.tx.fps">
                 <option value="10">10</option>
                 <option value="15">15</option>
-                <option value="20">20</option>
-                <option value="24" selected>24</option>
+                <option value="20" selected>20</option>
+                <option value="25">25</option>
                 <option value="30">30</option>
+                <option value="35">35</option>
+                <option value="40">40</option>
+                <option value="45">45</option>
+                <option value="50">50</option>
+                <option value="55">55</option>
+                <option value="60">60</option>
               </select>
               <span class="diode-fps-unit" data-i18n="diode.tx.fpsUnit">fps</span>
             </span>
-          </label>
-        </div>
-        <div class="xfer-actions diode-transport">
-          <button type="button" id="dx-start" class="btn-primary" data-i18n="diode.tx.start">Start transmitting</button>
-          <button type="button" id="dx-pause" class="btn-secondary btn-icon-text" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5h3.2v14H6.5zm7.8 0h3.2v14h-3.2z"/></svg>
-            <span data-i18n="xfer.pause">Pause</span>
-          </button>
-          <button type="button" id="dx-resume" class="btn-primary btn-icon-text" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>
-            <span data-i18n="xfer.resume">Resume</span>
-          </button>
-          <button type="button" id="dx-stop" class="btn-ghost btn-icon-text btn-stop" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
-            <span data-i18n="diode.stop">Stop</span>
-          </button>
+          </div>
         </div>
         <div class="stage-wrap">
           <div class="stage" id="dx-stage" hidden data-i18n-title="send.doubleClick">
@@ -152,10 +165,20 @@ const VIEW = `
     <div class="diode-panel" id="dr-panel" hidden>
       <div class="banner banner--error" id="dr-error" hidden role="alert"></div>
       <section class="diode-block">
-        <div class="toolbar">
-          <button type="button" id="dr-start" class="btn-primary btn-primary--lg" data-i18n="diode.rx.start">Start listening</button>
-          <button type="button" id="dr-resume" class="btn-primary" hidden data-i18n="diode.rx.resume">Turn camera back on</button>
-          <button type="button" id="dr-stop" class="btn-ghost btn-cancel" hidden data-i18n="diode.stop">Stop</button>
+        <div class="xfer-actions diode-transport">
+          <button type="button" id="dr-start" class="btn-primary" data-i18n="diode.rx.start">Start listening</button>
+          <button type="button" id="dr-resume" class="btn-primary btn-icon-text" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.2v13.6L19 12z"/></svg>
+            <span data-i18n="diode.rx.resume">Turn camera back on</span>
+          </button>
+          <button type="button" id="dr-stop" class="btn-ghost btn-icon-text btn-stop" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+            <span data-i18n="diode.stop">Stop</span>
+          </button>
+          <div class="diode-screen-group camera-choice">
+            <span class="layout-label" id="dr-camera-label" data-i18n="net.camera">Camera</span>
+            <select id="dr-camera-select" data-camera-picker aria-labelledby="dr-camera-label"></select>
+          </div>
         </div>
         <p class="diode-draft" id="dr-draft" hidden></p>
         <p class="diode-now" id="dr-now" hidden></p>
@@ -186,6 +209,12 @@ const VIEW = `
             <p class="layout-hint" id="dr-atak"></p>
             <p class="layout-hint" id="dr-marker-empty" data-i18n="tak.markerEmpty"></p>
             <ul class="tak-markers" id="dr-marker-list"></ul>
+          </section>
+          <section class="diode-block" id="dr-nffi">
+            <h2 data-i18n="nffi.markerTitle">Tracce NFFI</h2>
+            <p class="layout-hint" id="dr-nffi-hint"></p>
+            <p class="layout-hint" id="dr-nffi-empty" data-i18n="nffi.markerEmpty"></p>
+            <ul class="tak-markers" id="dr-nffi-list"></ul>
           </section>
         </div>
       </section>

@@ -35,7 +35,13 @@ Invio del QR in qualsiasi browser. La ricezione con fotocamera, da file locale, 
 
 ## Pacchetto offline (senza internet)
 
-`npm run build:offline-zip` crea `WayFold-Relay-offline.zip` con app compilata, server HTTPS locale e Node portatile. Sul PC offline: estrai tutto, avvia `Avvia-Relay.bat`, segui `LEGGIMI.txt`.
+`npm run build:offline-zip` crea `WayFold-Relay-offline.zip` con `WayFold Transfer.html`, `Avvia-Relay.bat` e `runtime/`.
+
+- **Solo file:** apri l'HTML su entrambi i dispositivi, senza BAT. Per la ricezione da file locale usa Firefox.
+- **CoT XML live tra due WinTAK:** avvia `Avvia-Relay.bat` su entrambi i PC e usa la pagina che si apre. Il ponte del mittente legge gli eventi e quello del ricevente li consegna. L'HTML aperto dal disco non può avviare il ponte.
+- **NFFI 1.4 live:** lo stesso BAT avvia anche il ponte NFFI. Il sistema locale invia le tracce a `127.0.0.1:5527` (TCP o UDP). L'altro PC le consegna su TCP `127.0.0.1:5528`. Scegli la scheda NFFI, come per il CoT.
+
+Lascia `runtime/` accanto al BAT. La guida è in `runtime/LEGGIMI.txt`.
 
 ## Deploy produzione
 

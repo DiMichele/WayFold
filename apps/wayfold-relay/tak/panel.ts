@@ -2,150 +2,113 @@ import { t } from "../shared/i18n.ts";
 import { syntheticXml } from "./event.ts";
 import { packFrame } from "./frame.ts";
 import { acceptLabXml, exportAudit, isCotGatewayActive, lab, latestByUid, setAllowText, setGateway } from "./lab.ts";
-import { advanceMarker, defaultMarkers, markerXml, type SimMarker } from "./sim.ts";
+import { latestNffi, nffiLab } from "./nffi-lab.ts";
 
 export type CotSender = (frame: Uint8Array) => boolean;
 
 let sender: CotSender | null = null;
-let simTimer = 0;
-let simLast = 0;
-let simLive: SimMarker[] = [];
 
 export function bindOpticalSender(next: CotSender | null): void {
   sender = next;
 }
 
-export function stopSimulation(): void {
-  if (simTimer) window.clearInterval(simTimer);
-  simTimer = 0;
-  simLive = [];
-  const start = document.getElementById("dx-tak-sim-start");
-  const stop = document.getElementById("dx-tak-sim-stop");
-  if (start) start.hidden = false;
-  if (stop) stop.hidden = true;
-  document.querySelectorAll<HTMLInputElement>("#dx-tak-sim input").forEach((input) => {
-    input.disabled = false;
-  });
-  paint("dx");
+export function stopSimulation(): void {}
+
+export function nffiPanelHtml(scope: "diode" | "net"): string {
+  const panel = scope === "diode" ? "data-pay-panel" : "data-net-panel";
+  const id = scope === "diode" ? "dx" : "net";
+  if (scope === "diode") {
+    return `
+        <section class="diode-block" ${panel}="nffi" hidden>
+          <p class="layout-hint" data-i18n="nffi.lead"></p>
+          <div class="xfer-actions">
+            <button type="button" class="btn-primary" id="dx-nffi-start" data-i18n="nffi.transferStart"></button>
+            <button type="button" class="btn-ghost" id="dx-nffi-stop" data-i18n="nffi.transferStop" hidden></button>
+          </div>
+          <p class="diode-now" id="dx-nffi-status"></p>
+        </section>`;
+  }
+  return `
+        <section class="diode-block" ${panel}="nffi" hidden>
+          <p class="layout-hint" data-i18n="nffi.lead"></p>
+          <p class="diode-now" id="${id}-nffi-status" hidden></p>
+        </section>`;
 }
 
-function simFields(id: string): string {
-  const rows = defaultMarkers()
-    .map(
-      (marker, index) => `
-          <div class="tak-row" data-sim-row>
-            <label><span data-i18n="tak.uid"></span><input data-field="uid" value="${marker.uid}" spellcheck="false" /></label>
-            <label><span data-i18n="tak.callsign"></span><input data-field="callsign" value="${marker.callsign}" spellcheck="false" /></label>
-            <label><span data-i18n="tak.lat"></span><input data-field="lat" type="number" step="0.000001" value="${marker.lat}" /></label>
-            <label><span data-i18n="tak.lon"></span><input data-field="lon" type="number" step="0.000001" value="${marker.lon}" /></label>
-            <label><span data-i18n="tak.course"></span><input data-field="course" type="number" step="1" value="${marker.courseDeg}" /></label>
-            <label><span data-i18n="tak.mps"></span><input data-field="speed" type="number" min="0" max="30" step="0.1" value="${marker.speedMps}" /></label>
-            <label class="tak-on"><input data-field="on" type="checkbox" ${index < 2 ? "checked" : ""} /><span data-i18n="tak.enabled"></span></label>
-          </div>`,
-    )
-    .join("");
-  return `
-          <div class="tak-sim" id="${id}-tak-sim">
-            <p class="layout-label" data-i18n="tak.simTitle"></p>
-            <p class="layout-hint" data-i18n="tak.simHint"></p>
-            <label class="tak-interval">
-              <span data-i18n="tak.interval"></span>
-              <input id="${id}-tak-interval" type="number" min="1" max="30" step="1" value="2" />
-            </label>
-            ${rows}
-            <div class="xfer-actions">
-              <button type="button" class="btn-primary" id="${id}-tak-sim-start" data-i18n="tak.simStart"></button>
-              <button type="button" class="btn-ghost" id="${id}-tak-sim-stop" data-i18n="tak.simStop" hidden></button>
-            </div>
-            <p class="layout-hint" data-i18n="tak.queuedNote"></p>
-          </div>`;
+export function mountNffiPanel(): void {
+  const status = document.getElementById("dx-nffi-status");
+  if (!status || status.dataset.wired === "1") return;
+  status.dataset.wired = "1";
+  const openLane = () => {
+    document.querySelector<HTMLButtonElement>('[data-diode-role="tx"]')?.click();
+    document.querySelector<HTMLButtonElement>('[data-diode-pay="nffi"]')?.click();
+    document.getElementById("dx-start")?.click();
+    paintNffi();
+  };
+  document.getElementById("dx-nffi-start")?.addEventListener("click", openLane);
+  document.getElementById("dx-nffi-stop")?.addEventListener("click", () => {
+    document.getElementById("dx-stop")?.click();
+    paintNffi();
+  });
+  paintNffi();
+}
+
+export function paintNffiPanels(note = ""): void {
+  paintNffi(note);
+}
+
+function renderNffiTracks(): void {
+  const list = document.getElementById("dr-nffi-list");
+  if (!list) return;
+  const tracks = latestNffi(nffiLab.received);
+  list.replaceChildren(
+    ...tracks.map((item) => {
+      const row = document.createElement("li");
+      const name = document.createElement("strong");
+      name.textContent = item.callsign;
+      const where = document.createElement("span");
+      where.textContent = `${item.lat.toFixed(5)}, ${item.lon.toFixed(5)}`;
+      const meta = document.createElement("span");
+      meta.textContent = item.time;
+      row.append(name, where, meta);
+      return row;
+    }),
+  );
+  const empty = document.getElementById("dr-nffi-empty");
+  if (empty) empty.hidden = tracks.length > 0;
+}
+
+function paintNffi(note = ""): void {
+  renderNffiTracks();
+  const status = document.getElementById("dx-nffi-status");
+  const transmitting = document.getElementById("dx-start")?.hidden === true;
+  const shown = note || nffiLab.lastUid;
+  if (status) status.textContent = transmitting ? shown || t("nffi.transferWait") : t("nffi.transferIdle");
+  const start = document.getElementById("dx-nffi-start");
+  const stop = document.getElementById("dx-nffi-stop");
+  if (start) start.hidden = transmitting;
+  if (stop) stop.hidden = !transmitting;
 }
 
 export function takPanelHtml(scope: "diode" | "net"): string {
   const panel = scope === "diode" ? "data-pay-panel" : "data-net-panel";
   const id = scope === "diode" ? "dx" : "net";
-  const sim = scope === "diode" ? simFields(id) : "";
+  if (scope === "diode") {
+    return `
+        <section class="diode-block" ${panel}="tak" hidden>
+          <p class="layout-hint" data-i18n="tak.lead"></p>
+          <div class="xfer-actions">
+            <button type="button" class="btn-primary" id="dx-tak-start" data-i18n="tak.transferStart"></button>
+            <button type="button" class="btn-ghost" id="dx-tak-stop" data-i18n="tak.transferStop" hidden></button>
+          </div>
+          <p class="diode-now" id="dx-tak-status"></p>
+        </section>`;
+  }
   return `
         <section class="diode-block" ${panel}="tak" hidden>
           <p class="layout-hint" data-i18n="tak.lead"></p>
-          <label class="diode-screen-group">
-            <span class="layout-label" data-i18n="tak.allow"></span>
-            <input id="${id}-tak-allow" type="text" spellcheck="false" readonly value="b-m-p, a-f-G, a-n-G" />
-          </label>
-          ${sim}
-          ${
-            scope === "diode"
-              ? ""
-              : `<div class="xfer-actions">
-            <button type="button" class="btn-primary" id="${id}-tak-send" data-i18n="tak.send"></button>
-            <button type="button" class="btn-secondary" id="${id}-tak-start" data-i18n="tak.start"></button>
-            <button type="button" class="btn-ghost" id="${id}-tak-stop" data-i18n="tak.stop" hidden></button>
-            <button type="button" class="btn-outline" id="${id}-tak-export" data-i18n="tak.export"></button>
-          </div>`
-          }
-          <p class="diode-now" id="${id}-tak-status"></p>
-          <p class="layout-hint" id="${id}-tak-stats"></p>
-          <pre class="tak-log" id="${id}-tak-log"></pre>
+          <p class="diode-now" id="${id}-tak-status" hidden></p>
         </section>`;
-}
-
-function readMarkers(): SimMarker[] {
-  const rows = document.querySelectorAll<HTMLElement>("#dx-tak-sim [data-sim-row]");
-  const markers: SimMarker[] = [];
-  rows.forEach((row) => {
-    const on = row.querySelector<HTMLInputElement>("[data-field=on]");
-    if (!on?.checked) return;
-    const value = (field: string) => row.querySelector<HTMLInputElement>(`[data-field=${field}]`)?.value ?? "";
-    const lat = Number(value("lat"));
-    const lon = Number(value("lon"));
-    markers.push({
-      uid: value("uid").trim(),
-      callsign: value("callsign").trim(),
-      lat: Number.isFinite(lat) ? lat : 0.1,
-      lon: Number.isFinite(lon) ? lon : 0.1,
-      courseDeg: Number(value("course")) || 0,
-      speedMps: Number(value("speed")) || 0,
-    });
-  });
-  return markers.slice(0, 4);
-}
-
-function simTick(queue: (xml: string) => Promise<{ ok: boolean; reason: string }>): void {
-  const now = Date.now();
-  const dt = simLast ? (now - simLast) / 1000 : intervalSeconds();
-  simLast = now;
-  simLive = simLive.map((marker) => advanceMarker(marker, dt));
-  for (const marker of simLive) {
-    const xml = markerXml(marker, Date.now());
-    void queue(xml).then(() => paint("dx"));
-  }
-}
-
-function intervalSeconds(): number {
-  const input = document.getElementById("dx-tak-interval") as HTMLInputElement | null;
-  const seconds = Number(input?.value);
-  if (!Number.isFinite(seconds)) return 2;
-  return Math.max(1, Math.min(30, seconds));
-}
-
-function startSimulation(queue: (xml: string) => Promise<{ ok: boolean; reason: string }>): void {
-  stopSimulation();
-  simLive = readMarkers();
-  if (!simLive.length) {
-    paint("dx", t("tak.simEmpty"));
-    return;
-  }
-  document.querySelectorAll<HTMLInputElement>("#dx-tak-sim input").forEach((input) => {
-    input.disabled = true;
-  });
-  const start = document.getElementById("dx-tak-sim-start");
-  const stop = document.getElementById("dx-tak-sim-stop");
-  if (start) start.hidden = true;
-  if (stop) stop.hidden = false;
-  simLast = 0;
-  simTick(queue);
-  simTimer = window.setInterval(() => simTick(queue), intervalSeconds() * 1000);
-  paint("dx", t("tak.simOn"));
 }
 
 export function mountTakPanel(
@@ -172,6 +135,16 @@ export function mountTakPanel(
     window.dispatchEvent(new CustomEvent("wf-tak"));
     refresh();
   });
+  document.getElementById("dx-tak-start")?.addEventListener("click", () => {
+    document.querySelector<HTMLButtonElement>('[data-diode-role="tx"]')?.click();
+    document.querySelector<HTMLButtonElement>('[data-diode-pay="tak"]')?.click();
+    document.getElementById("dx-start")?.click();
+    refresh();
+  });
+  document.getElementById("dx-tak-stop")?.addEventListener("click", () => {
+    document.getElementById("dx-stop")?.click();
+    refresh();
+  });
   document.getElementById(`${id}-tak-send`)?.addEventListener("click", () => {
     if (allow) setAllowText(allow.value);
     const xml = syntheticXml();
@@ -194,15 +167,8 @@ export function mountTakPanel(
     const sent = isCotGatewayActive() && !!sender?.(frame);
     paint(id, sent ? verdict.event.uid : t("tak.link"));
   });
-  document.getElementById(`${id}-tak-sim-start`)?.addEventListener("click", () => {
-    if (scope === "diode" && queue) startSimulation(queue);
-  });
-  document.getElementById(`${id}-tak-sim-stop`)?.addEventListener("click", () => stopSimulation());
   document.querySelectorAll<HTMLButtonElement>("[data-diode-role]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      if (btn.dataset.diodeRole === "rx") stopSimulation();
-      else refresh();
-    });
+    btn.addEventListener("click", () => refresh());
   });
   document.getElementById(`${id}-tak-export`)?.addEventListener("click", () => {
     const blob = new Blob([exportAudit()], { type: "application/json" });
@@ -263,9 +229,11 @@ function paint(id: string, note = ""): void {
   const log = document.getElementById(`${id}-tak-log`);
   const start = document.getElementById(`${id}-tak-start`);
   const stop = document.getElementById(`${id}-tak-stop`);
+  const transmitting = document.getElementById("dx-start")?.hidden === true;
   if (status) {
-    if (id === "dx") status.textContent = note || (simTimer ? t("tak.simOn") : t("tak.simIdle"));
-    else status.textContent = note || (lab.gateway ? t("tak.running") : t("tak.idle"));
+    if (id === "dx") {
+      status.textContent = note || (transmitting ? (lab.validated > 0 && lab.lastUid ? lab.lastUid : t("tak.transferWait")) : t("tak.transferIdle"));
+    } else if (note) status.textContent = note;
   }
   if (stats) {
     const reasons = Object.entries(lab.reasons)
@@ -274,8 +242,7 @@ function paint(id: string, note = ""): void {
     const rx = document.body.classList.contains("diode-rx");
     const markers = latestByUid(lab.received);
     const markerText = markers.map((item) => `${item.callsign} ${item.lat.toFixed(5)},${item.lon.toFixed(5)}`).join(" · ");
-    const speed =
-      rx && lab.speedBps !== null ? t("tak.speed", { bps: lab.speedBps.toFixed(0) }) : t("tak.speedNone");
+    const speed = rx && lab.speedBps !== null ? t("tak.speed", { bps: lab.speedBps.toFixed(0) }) : t("tak.speedNone");
     stats.textContent = [
       t(rx ? "tak.faceRx" : "tak.face", { role: roleLabel(), run: runLabel() }),
       t("tak.stats", {
@@ -293,6 +260,10 @@ function paint(id: string, note = ""): void {
     ].join("\n");
   }
   if (log) log.textContent = lab.audit.slice(-8).map((row) => `${row.ok ? "ok" : "no"} ${row.direction} ${row.reason} ${row.uid}`).join("\n");
-  if (start) start.hidden = lab.gateway;
-  if (stop) stop.hidden = !lab.gateway;
+  if (start) start.hidden = id === "dx" ? transmitting : lab.gateway;
+  if (stop) stop.hidden = id === "dx" ? !transmitting : !lab.gateway;
+  const dxStart = document.getElementById("dx-tak-start");
+  const dxStop = document.getElementById("dx-tak-stop");
+  if (dxStart) dxStart.hidden = transmitting;
+  if (dxStop) dxStop.hidden = !transmitting;
 }

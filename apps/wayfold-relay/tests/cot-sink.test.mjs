@@ -3,7 +3,7 @@ import test from "node:test";
 import { readFileSync } from "node:fs";
 import { syntheticXml } from "../tak/event.ts";
 import { MAX_COT_BYTES } from "../tak/validate.ts";
-import { readClientText, reviewLabCot } from "../tak/cot-sink.mjs";
+import { readClientText, reviewLabCot, serverFrame } from "../tak/cot-sink.mjs";
 
 const NOW = Date.parse("2026-11-28T18:00:00Z");
 
@@ -27,4 +27,16 @@ test("a masked websocket text frame round-trips", () => {
   const frame = Buffer.concat([Buffer.from([0x81, 0x80 | masked.length]), mask, masked]);
   assert.equal(readClientText(frame).text, "lab");
   assert.equal(readClientText(frame.subarray(0, 3)), null);
+});
+
+test("the live outlet frames full CoT events and measures UTF-8 bytes", () => {
+  for (const text of ["x".repeat(125), "x".repeat(126), "\u00e8".repeat(64), syntheticXml(NOW)]) {
+    const bytes = Buffer.from(text);
+    const frame = serverFrame(text);
+    const extended = bytes.length >= 126;
+    assert.equal(frame[0], 0x81);
+    assert.equal(frame[1], extended ? 126 : bytes.length);
+    if (extended) assert.equal(frame.readUInt16BE(2), bytes.length);
+    assert.deepEqual(frame.subarray(extended ? 4 : 2), bytes);
+  }
 });

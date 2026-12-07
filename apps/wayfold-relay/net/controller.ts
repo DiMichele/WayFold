@@ -1,19 +1,32 @@
+import { formatBytes } from "../diode/common.ts";
+import { bindCameraPicker, type CameraPicker } from "../shared/cameras.ts";
 import { onLangChange, t } from "../shared/i18n.ts";
 import { endOptSession } from "../shared/opt-ui.ts";
+import { formatBitrate } from "../shared/throughput.ts";
 import { Modem, type HelperStatus, type ModemErrorKind, type ModemSnapshot } from "../modem/modem.ts";
 import { LocalLink, type Role } from "./link.ts";
 import { NET_CHANNEL, type NetBroadcast } from "./channel.ts";
-import { syncDesk } from "./live.ts";
-import { isCotGatewayActive } from "../tak/lab.ts";
-import { bindOpticalSender } from "../tak/panel.ts";
+import { netPay, onNetPay, syncDesk } from "./live.ts";
+import { isCotGatewayActive, setGateway } from "../tak/lab.ts";
+import { bindOpticalSender, paintTakPanels } from "../tak/panel.ts";
+import { startLiveIntake } from "../tak/live.ts";
+import { startLabReplay } from "../tak/replay.ts";
+import { packFrame } from "../tak/frame.ts";
+import { validateCot } from "../tak/validate.ts";
+import { isPeerMarker } from "../tak/exchange.ts";
+import { startNffiIntake } from "../tak/nffi-live.ts";
+import { startNffiReplay } from "../tak/nffi-replay.ts";
+import { packNffiFrame } from "../tak/nffi-frame.ts";
+import { validateNffi } from "../tak/nffi.ts";
+import { isPeerTrack } from "../tak/nffi-exchange.ts";
+import { paintNffiPanels } from "../tak/panel.ts";
 
 const ROLE_KEY = "wf-net-role";
 const GRID_KEY = "wf-net-grid";
 const CAMERA_KEY = "wf-net-camera";
 const DEVICE_NAME = "WayFold Web";
 const BROWSE_URL = "/browse/";
-/** 5 fps keeps each QR on screen long enough for a webcam pointed at a monitor. */
-const LINK = { mtu: 1200, fps: 8, ecc: "L" as const };
+const LINK = { mtu: 1200, fps: 20, ecc: "L" as const };
 
 type Action = "authorize" | "reject" | "disconnect" | "reconnect";
 
@@ -29,6 +42,12 @@ let wired = false;
 let mounted = false;
 let actionsKey = "";
 let channel: BroadcastChannel | null = null;
+let stopLive: (() => void) | null = null;
+let stopReplay: (() => void) | null = null;
+let stopNffi: (() => void) | null = null;
+let stopNffiReplay: (() => void) | null = null;
+const outboundNffi = new Map<string, string>();
+const outbound = new Map<string, string>();
 
 function el<T extends HTMLElement = HTMLElement>(id: string): T | null {
   return document.getElementById(id) as T | null;
@@ -109,26 +128,74 @@ function ensureModem(): Modem {
       errorDetail = detail;
       render();
     },
+    onCameraChange: () => void cameraPicker?.refresh(),
   });
   modem.configure({ grid: savedGrid(), camera: read(CAMERA_KEY) ?? "", mode: "link", ...LINK });
   root.querySelector(".mdm-stage")?.insertAdjacentHTML("afterbegin", `<p class="net-caption" data-i18n="net.screenCaption">${t("net.screenCaption")}</p>`);
   root.querySelector(".mdm-side")?.insertAdjacentHTML("afterbegin", `<p class="net-caption" data-i18n="net.cameraCaption">${t("net.cameraCaption")}</p>`);
+  root.querySelector(".mdm-preview")?.insertAdjacentHTML(
+    "beforeend",
+    `<div class="cam-hud" id="net-cam-hud" hidden><span id="net-cam-down"></span><span id="net-cam-up"></span></div>`,
+  );
   return modem;
 }
 
-async function listCameras(): Promise<void> {
-  const select = el<HTMLSelectElement>("net-camera");
-  if (!select || !navigator.mediaDevices?.enumerateDevices) return;
-  try {
-    const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
-    const chosen = modem?.current.camera ?? read(CAMERA_KEY) ?? "";
-    const options = [new Option(t("net.cameraDefault"), "")];
-    cams.forEach((cam, i) => options.push(new Option(cam.label || `${t("net.camera")} ${i + 1}`, cam.deviceId)));
-    select.replaceChildren(...options);
-    select.value = cams.some((cam) => cam.deviceId === chosen) ? chosen : "";
-  } catch {
-    /* no devices API */
+let cameraPicker: CameraPicker | null = null;
+
+function flushOutbound(): void {
+  if (!link) return;
+  for (const [uid, xml] of outbound) {
+    if (isPeerMarker(uid)) {
+      outbound.delete(uid);
+      continue;
+    }
+    let frame: Uint8Array;
+    try {
+      frame = packFrame(xml);
+    } catch {
+      outbound.delete(uid);
+      continue;
+    }
+    if (link.sendCot(frame)) {
+      outbound.delete(uid);
+      paintTakPanels(uid);
+    }
   }
+  for (const [uid, xml] of outboundNffi) {
+    if (isPeerTrack(uid)) {
+      outboundNffi.delete(uid);
+      continue;
+    }
+    let frame: Uint8Array;
+    try {
+      frame = packNffiFrame(xml);
+    } catch {
+      outboundNffi.delete(uid);
+      continue;
+    }
+    if (link.sendNffi(frame)) {
+      outboundNffi.delete(uid);
+      paintNffiPanels(uid);
+    }
+  }
+}
+
+function queueLocalTrack(xml: string): Promise<{ ok: boolean; reason: string }> {
+  const verdict = validateNffi(xml, Date.now());
+  if (!verdict.ok) return Promise.resolve({ ok: false, reason: verdict.reason });
+  if (isPeerTrack(verdict.track.uid)) return Promise.resolve({ ok: true, reason: "peer" });
+  outboundNffi.set(verdict.track.uid, xml);
+  flushOutbound();
+  return Promise.resolve({ ok: true, reason: verdict.track.uid });
+}
+
+function queueLocalMarker(xml: string): Promise<{ ok: boolean; reason: string }> {
+  const verdict = validateCot(xml, { now: Date.now(), allow: [] });
+  if (!verdict.ok) return Promise.resolve({ ok: false, reason: verdict.reason });
+  if (isPeerMarker(verdict.event.uid)) return Promise.resolve({ ok: true, reason: "peer" });
+  outbound.set(verdict.event.uid, xml);
+  flushOutbound();
+  return Promise.resolve({ ok: true, reason: verdict.event.uid });
 }
 
 function closeLink(): void {
@@ -136,6 +203,16 @@ function closeLink(): void {
   link?.close();
   link = null;
   modem?.useLink(null);
+}
+
+/** TAK keeps the optical link one-way. Every other mode, including web browsing, uses the IP path. */
+function applySurface(current: LocalLink): void {
+  if (netPay() === "tak" || netPay() === "nffi") {
+    current.suspendIp();
+    return;
+  }
+  if (role === "join") void serveBrowsing(current);
+  else probeEgress(current);
 }
 
 function setRole(next: Role): void {
@@ -184,23 +261,33 @@ function probeEgress(current: LocalLink): void {
 async function start(): Promise<void> {
   errorKind = null;
   const m = ensureModem();
+  const fps = Number(el<HTMLSelectElement>("net-fps")?.value);
+  if (Number.isFinite(fps) && fps >= 10) m.configure({ fps });
   closeLink();
-  link = new LocalLink(role, DEVICE_NAME, wispUrl());
+  const current = new LocalLink(role, DEVICE_NAME, wispUrl());
+  link = current;
   bindOpticalSender((frame) => link?.sendCot(frame) ?? false);
   m.useLink(link);
-  if (isCotGatewayActive()) link.suspendIp();
-  else if (role === "join") void serveBrowsing(link);
-  else probeEgress(link);
+  setGateway(netPay() === "tak" || netPay() === "nffi");
+  applySurface(link);
   await m.start();
-  if (!m.isRunning) closeLink();
-  await listCameras();
+  if (link !== current) return;
+  if (!m.isRunning) {
+    setGateway(false);
+    closeLink();
+  }
+  window.dispatchEvent(new CustomEvent("wf-tak"));
+  void cameraPicker?.refresh();
   render();
   publish();
 }
 
 function stop(): void {
   modem?.stop();
+  setGateway(false);
+  window.dispatchEvent(new CustomEvent("wf-tak"));
   closeLink();
+  void cameraPicker?.refresh();
   browseError = "";
   egressDown = false;
   render();
@@ -297,7 +384,16 @@ function render(): void {
   el("net-code-value")!.textContent = view.code;
   renderActions(view.actions);
 
-  el("net-browse")!.hidden = !(running && role === "join" && !isCotGatewayActive());
+  const joining = role === "join";
+  const browseReady = running && joining;
+  el("net-browse-join")!.hidden = !joining;
+  el("net-browse-share")!.hidden = joining;
+  el("net-browse-wait")!.hidden = !joining || running;
+  const browseBtn = el<HTMLButtonElement>("net-open-browse");
+  if (browseBtn) {
+    browseBtn.hidden = !joining;
+    browseBtn.disabled = !browseReady;
+  }
 
   const err = errorText();
   el("net-error")!.hidden = !err;
@@ -306,11 +402,25 @@ function render(): void {
   el("net-start")!.hidden = running;
   el("net-stop")!.hidden = !running;
   el("net-fullscreen")!.hidden = !running;
+  paintCameraRates(running);
 
   const fps = el<HTMLSelectElement>("net-fps");
   const currentFps = String(modem?.current.fps ?? LINK.fps);
   if (fps && fps.value !== currentFps && [...fps.options].some((option) => option.value === currentFps)) fps.value = currentFps;
   syncDesk(link, !!(running && h?.state === "connected" && h.linkUp));
+  flushOutbound();
+}
+
+function paintCameraRates(running: boolean): void {
+  const hud = el("net-cam-hud");
+  if (!hud) return;
+  hud.hidden = !running;
+  if (!running) return;
+  const h = snapshot?.helper;
+  const down = el("net-cam-down");
+  const up = el("net-cam-up");
+  if (down) down.textContent = `↓ ${formatBitrate(h?.inBps ?? 0)} · ${t("net.stat.down")} ${formatBytes(h?.inBytes ?? 0)}`;
+  if (up) up.textContent = `↑ ${formatBitrate(h?.outBps ?? 0)} · ${t("net.stat.up")} ${formatBytes(h?.outBytes ?? 0)}`;
 }
 
 function pageUrl(raw: string): string {
@@ -362,11 +472,6 @@ function wireOnce(): void {
     if (!Number.isFinite(fps)) return;
     ensureModem().configure({ fps });
   });
-  el<HTMLSelectElement>("net-camera")?.addEventListener("change", (e) => {
-    const camera = (e.target as HTMLSelectElement).value;
-    write(CAMERA_KEY, camera);
-    ensureModem().configure({ camera });
-  });
   el("net-start")?.addEventListener("click", () => void start());
   el("net-stop")?.addEventListener("click", stop);
   el("net-fullscreen")?.addEventListener("click", () => modem?.fullscreen());
@@ -374,8 +479,15 @@ function wireOnce(): void {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>("[data-net-action]");
     if (btn?.dataset.netAction) modem?.action(btn.dataset.netAction);
   });
+  onNetPay(() => {
+    if (link && modem?.isRunning) {
+      setGateway(netPay() === "tak" || netPay() === "nffi");
+      applySurface(link);
+    }
+    render();
+  });
   el("net-open-browse")?.addEventListener("click", () => {
-    if (isCotGatewayActive()) return;
+    if (!link || role !== "join" || !modem?.isRunning) return;
     // A separate window: as a tab it would hide this page, and a hidden page stops painting QR codes.
     const w = Math.round(screen.availWidth * 0.8);
     const h = Math.round(screen.availHeight * 0.85);
@@ -393,7 +505,8 @@ function wireOnce(): void {
   window.addEventListener("pagehide", () => broadcast({ t: "gone" }));
   onLangChange(() => {
     actionsKey = "";
-    void listCameras();
+    void cameraPicker?.refresh();
+    paintNffiPanels();
     render();
   });
 }
@@ -402,12 +515,41 @@ export function mountNet(): void {
   wireOnce();
   mounted = true;
   role = savedRole();
-  ensureModem();
-  void listCameras();
+  const m = ensureModem();
+  const select = el<HTMLSelectElement>("net-camera");
+  if (select) cameraPicker ??= bindCameraPicker(select, {
+    current: () => m.cameraSelection,
+    active: () => m.activeCamera(),
+    automatic: () => t("net.cameraDefault"),
+    unnamed: (i) => `${t("net.camera")} ${i}`,
+    choose: async (id) => {
+      if (await m.selectCamera(id)) write(CAMERA_KEY, id);
+    },
+  });
+  stopReplay?.();
+  stopLive?.();
+  stopNffi?.();
+  stopNffiReplay?.();
+  stopReplay = startLabReplay();
+  stopNffiReplay = startNffiReplay();
+  stopLive = startLiveIntake(queueLocalMarker);
+  stopNffi = startNffiIntake(queueLocalTrack);
   render();
 }
 
 export function unmountNet(): void {
+  cameraPicker?.dispose();
+  cameraPicker = null;
+  stopLive?.();
+  stopLive = null;
+  stopNffi?.();
+  stopNffi = null;
+  stopReplay?.();
+  stopReplay = null;
+  stopNffiReplay?.();
+  stopNffiReplay = null;
+  outbound.clear();
+  outboundNffi.clear();
   stop();
   endOptSession();
   mounted = false;

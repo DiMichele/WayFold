@@ -2,7 +2,7 @@ import "./imagedata-polyfill.mjs";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readBarcodes } from "zxing-wasm/reader";
-import { directChannelImages } from "../color/direct.ts";
+import { colorPixelRatio, directChannelImages } from "../color/direct.ts";
 import { encodePayloads } from "../color/engine.ts";
 import { colorFrameBytes } from "../shared/optical.ts";
 
@@ -161,3 +161,15 @@ function cameraTint(src) {
   }
   return { data, width: src.width, height: src.height };
 }
+
+test("a classic frame has no color evidence and a primary does", () => {
+  const gray = new Uint8ClampedArray(16 * 16 * 4).fill(240);
+  const color = new Uint8ClampedArray(gray);
+  for (let i = 0; i < color.length; i += 16) {
+    color[i] = 180;
+    color[i + 1] = 20;
+    color[i + 2] = 30;
+  }
+  assert.equal(colorPixelRatio(gray, 16, 16), 0);
+  assert.ok(colorPixelRatio(color, 16, 16) >= 0.08);
+});

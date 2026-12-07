@@ -33,6 +33,24 @@ export function directChannelImages(raster: Raster, profile: OpticalProfileId, p
   return planes.map((plane) => ({ data: plane, width, height }));
 }
 
+/** Share of sampled pixels that carry a saturated primary, 0..1. */
+export function colorPixelRatio(data: Uint8ClampedArray, width: number, height: number): number {
+  const step = Math.max(1, Math.floor(Math.min(width, height) / 24));
+  let seen = 0;
+  let color = 0;
+  for (let y = 0; y < height; y += step) {
+    for (let x = 0; x < width; x += step) {
+      const i = (y * width + x) * 4;
+      const r = data[i] ?? 0;
+      const g = data[i + 1] ?? 0;
+      const b = data[i + 2] ?? 0;
+      seen++;
+      if (Math.max(r, g, b) - Math.min(r, g, b) > 48 && Math.max(r, g, b) > 90) color++;
+    }
+  }
+  return seen ? color / seen : 0;
+}
+
 /** The colorful code, plus a margin, when the camera frame is mostly the page around it. */
 function cropToColor(raster: Raster): { x: number; y: number; width: number; height: number } {
   const { data, width, height } = raster;

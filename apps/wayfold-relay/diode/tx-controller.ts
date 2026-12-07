@@ -2,8 +2,12 @@ import QRCode from "qrcode";
 import { fileMime, packEnvelope } from "../shared/envelope.ts";
 import { COT_FILENAME, COT_MIME } from "../tak/diode-adapter.ts";
 import { acceptLabXml, noteCotPresented, noteGenerated, noteQueued } from "../tak/lab.ts";
-import { paintTakPanels } from "../tak/panel.ts";
+import { NFFI_FILENAME, NFFI_MIME } from "../tak/nffi-adapter.ts";
+import { acceptNffiXml, noteNffiPresented } from "../tak/nffi-lab.ts";
+import { isPeerTrack } from "../tak/nffi-exchange.ts";
+import { paintNffiPanels, paintTakPanels } from "../tak/panel.ts";
 import { startLiveIntake } from "../tak/live.ts";
+import { startNffiIntake } from "../tak/nffi-live.ts";
 import { isReadFailure, readBlobBytes } from "../shared/read-blob.ts";
 import { LTEncoder } from "../shared/fountain.ts";
 import { t } from "../shared/i18n.ts";
@@ -100,6 +104,7 @@ const failures = new Map<string, string>();
 
 let mounted = false;
 let stopLive: (() => void) | null = null;
+let stopNffi: (() => void) | null = null;
 let wired = false;
 let running = false;
 let paused = false;
@@ -198,7 +203,7 @@ async function prepare(item: QueueItem): Promise<void> {
     const { cols, rows } = gridDims(grid, box.width >= box.height);
     const cell = Math.floor(Math.min(box.width / cols, box.height / rows));
     const frameBytes =
-      item.mime === COT_MIME
+      item.mime === COT_MIME || item.mime === NFFI_MIME
         ? frameBytesForPayload(packed.bytes.length, cell, 8)
         : diodeBlockLen() + HEADER_LEN;
     const blockLen = frameBytes - HEADER_LEN;
@@ -262,7 +267,7 @@ function releaseLiveForFiles(): void {
 
 function armFile(id: string, index: number): void {
   const item = items.find((entry) => entry.id === id);
-  if (item?.mime === COT_MIME) {
+  if (item?.mime === COT_MIME || item?.mime === NFFI_MIME) {
     const k = prepared.get(id)?.header.k ?? 1;
     arm(id, index, Math.max(8, k * 4));
     return;
@@ -398,7 +403,8 @@ function qrImage(bytes: Uint8Array): ImageData {
 }
 
 function isCotId(id: string): boolean {
-  return items.find((item) => item.id === id)?.mime === COT_MIME;
+  const mime = items.find((item) => item.id === id)?.mime;
+  return mime === COT_MIME || mime === NFFI_MIME;
 }
 
 function makeFrame(): Frame | null {
@@ -619,6 +625,10 @@ function run(): void {
       if (shown?.mime === COT_MIME) {
         noteCotPresented(shown.size);
         paintTakPanels();
+      }
+      if (shown?.mime === NFFI_MIME) {
+        noteNffiPresented();
+        paintNffiPanels(shown.nffiUid);
       }
       setStage(true);
       renderQueue();
@@ -907,6 +917,24 @@ export async function queueCotEvent(xml: string): Promise<{ ok: boolean; reason:
   return { ok: true, reason: uid };
 }
 
+export async function queueNffiTrack(xml: string): Promise<{ ok: boolean; reason: string }> {
+  const verdict = acceptNffiXml(xml, "out");
+  if (!verdict.ok) return { ok: false, reason: verdict.reason };
+  if (isPeerTrack(verdict.track.uid)) return { ok: true, reason: "peer" };
+  const uid = verdict.track.uid;
+  const blob = new Blob([new TextEncoder().encode(xml)]);
+  const current = items.find((item) => item.nffiUid === uid);
+  if (current) {
+    await replaceCotItem(current, blob);
+    paintNffiPanels(uid);
+    return { ok: true, reason: uid };
+  }
+  const queued = await enqueue(blob, NFFI_FILENAME, NFFI_MIME, undefined, uid);
+  if (!queued) return { ok: false, reason: "queue" };
+  paintNffiPanels(uid);
+  return { ok: true, reason: uid };
+}
+
 async function replaceCotItem(item: QueueItem, data: Blob): Promise<void> {
   item.data = data;
   item.size = data.size;
@@ -924,7 +952,7 @@ async function replaceCotItem(item: QueueItem, data: Blob): Promise<void> {
   renderQueue();
 }
 
-async function enqueue(data: Blob, name: string, mime: string, cotUid?: string): Promise<boolean> {
+async function enqueue(data: Blob, name: string, mime: string, cotUid?: string, nffiUid?: string): Promise<boolean> {
   const verdict = checkPolicy(currentPolicy(), { filename: name, size: data.size });
   if (!verdict.ok) {
     const key = verdict.reason === "size" ? "diode.tx.rejectSize" : "diode.tx.rejectType";
@@ -945,9 +973,10 @@ async function enqueue(data: Blob, name: string, mime: string, cotUid?: string):
     data,
     addedAt: uniqueAddedAt(),
     ...(cotUid ? { cotUid } : {}),
+    ...(nffiUid ? { nffiUid } : {}),
   };
   try {
-    if (mime !== COT_MIME) await addQueueItem(item);
+    if (mime !== COT_MIME && mime !== NFFI_MIME) await addQueueItem(item);
   } catch (error) {
     showBanner("dx-error", t("diode.storeError", { msg: error instanceof Error ? error.message : String(error) }));
     return false;
@@ -1117,6 +1146,7 @@ function renderControls(): void {
   const liveSend = el<HTMLFormElement>("dx-live-form")?.querySelector("button");
   if (liveInput) liveInput.disabled = videoOn;
   if (liveSend instanceof HTMLButtonElement) liveSend.disabled = videoOn;
+  paintNffiPanels();
 }
 
 export function refreshTxText(): void {
@@ -1227,9 +1257,9 @@ export async function mountTx(): Promise<void> {
     document.addEventListener("visibilitychange", onVisibility);
     try {
       items = await listQueue();
-      const stale = items.filter((item) => item.mime === COT_MIME).map((item) => item.id);
+      const stale = items.filter((item) => item.mime === COT_MIME || item.mime === NFFI_MIME).map((item) => item.id);
       if (stale.length) {
-        items = items.filter((item) => item.mime !== COT_MIME);
+        items = items.filter((item) => item.mime !== COT_MIME && item.mime !== NFFI_MIME);
         void removeQueueItems(stale);
       }
     } catch (error) {
@@ -1242,13 +1272,17 @@ export async function mountTx(): Promise<void> {
   setStage(running && onAirId !== null);
   if (!running) start();
   stopLive?.();
+  stopNffi?.();
   stopLive = startLiveIntake(queueCotEvent);
+  stopNffi = startNffiIntake(queueNffiTrack);
   el<HTMLInputElement>("dx-live-input")?.focus();
 }
 
 export function unmountTx(): void {
   stopLive?.();
   stopLive = null;
+  stopNffi?.();
+  stopNffi = null;
   stopTx();
   endOptSession();
   mounted = false;

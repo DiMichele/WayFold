@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 452 80" width="452" height="80">
+<defs>
+  <filter id="bloom" x="-40%" y="-120%" width="180%" height="340%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="5"/></filter>
+  <linearGradient id="track"><stop stop-color="#9bbd26" stop-opacity="0"/><stop offset=".5" stop-color="#9bbd26" stop-opacity=".4"/><stop offset="1" stop-color="#f8ffae"/></linearGradient>
+  <linearGradient id="spread"><stop stop-color="#e9fc48" stop-opacity=".26"/><stop offset=".38" stop-color="#e9fc48" stop-opacity=".57"/><stop offset="1" stop-color="#9bbd26" stop-opacity="0"/></linearGradient>
+  <linearGradient id="return" x1="1" x2="0"><stop stop-color="#9bbd26" stop-opacity="0"/><stop offset=".5" stop-color="#e9fc48" stop-opacity=".7"/><stop offset="1" stop-color="#f8ffae"/></linearGradient></defs>
+
+  <path d="M206 40 444 9v62Z" fill="url(#spread)" filter="url(#bloom)"/>
+  <path d="M207 40 444 10v60Z" fill="url(#spread)"/>
+  <path d="M209 40 426 23v34Z" fill="url(#spread)" opacity=".72"/>
+  <path d="M58 31 208 40M58 49l150-9" fill="none" stroke="url(#track)" stroke-width="1" opacity=".55"/>
+  <path d="M28 40h181" stroke="url(#track)" stroke-width="8" filter="url(#bloom)"/>
+  <path d="M12 40h199" stroke="url(#track)" stroke-width="2.8" stroke-linecap="round"/>
+  <path d="M210 40h214" stroke="url(#spread)" stroke-width="2.5"/>
+  <circle cx="210" cy="40" r="3" fill="#f8ffae"/>
+</svg>

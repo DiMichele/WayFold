@@ -1,0 +1,378 @@
+body[data-mode] {
+  --optic-hero-art: url("./relay-hero.svg");
+  --optic-mesh-art: url("./relay-mesh.svg");
+  --optic-file-art: url("./relay-file.svg");
+  --optic-diode-art: url("./relay-diode.svg");
+  --optic-network-art: url("./relay-network.svg");
+  --optic-heading-diode-art: url("./relay-heading-diode.svg");
+  --optic-heading-network-art: url("./relay-heading-network.svg");
+}
+
+body.role-home .topbar {
+  grid-template: "brand actions" auto / minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: max(10px, env(safe-area-inset-top)) max(24px, 2.44vw) 10px max(24px, 5.57vw);
+  background: var(--optic-nav);
+  border-color: color-mix(in srgb, var(--optic-beam) 73%, var(--optic-bg));
+  box-shadow: inset 0 -12px 17px -17px var(--optic-beam), 0 1px 9px color-mix(in srgb, var(--optic-beam) 40%, transparent);
+  backdrop-filter: none;
+}
+
+body.role-home .mode-nav {
+  display: none;
+}
+
+body.role-home .app-shell {
+  width: 100%;
+  padding: 0;
+  container-type: inline-size;
+}
+
+.view.view-home {
+  gap: 0;
+}
+
+.optic-hero {
+  position: relative;
+  isolation: isolate;
+  min-height: max(11.25rem, 17.578125cqw);
+  padding: 3.81cqw 6.64cqw 1.5cqw;
+}
+
+.optic-hero::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: var(--optic-hero-art) right center / cover no-repeat;
+}
+
+.view.view-home::after {
+  content: "";
+  min-height: max(5.4rem, 9.375cqw);
+  background: var(--optic-mesh-art) center top / cover no-repeat;
+}
+
+.optic-motto {
+  margin: 0;
+  color: var(--optic-ink);
+  font: 750 clamp(1.75rem, 1.22rem + 2.1vw, 3.7rem)/1.04 var(--sans);
+  letter-spacing: -0.035em;
+}
+
+.optic-motto-lines > span {
+  display: block;
+  width: fit-content;
+  max-width: 92%;
+  transform: scaleX(1.085);
+  transform-origin: left center;
+}
+
+.optic-motto-light {
+  color: var(--optic-accent);
+}
+
+.optic-board {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: max(12px, 1.27cqw);
+  margin-inline: 3.6cqw;
+}
+
+.optic-card {
+  --optic-art: none;
+  --optic-card-art-size: 100% auto;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: max(13.6rem, 24.0234375cqw);
+  padding: max(1rem, 2.34cqw) 0 max(1rem, 2.15cqw);
+  border: 1px solid var(--optic-card-line);
+  border-radius: 1.171875cqw;
+  background:
+    radial-gradient(ellipse at 2% 0%, color-mix(in srgb, var(--optic-card-line) 32%, transparent), transparent 68%),
+    linear-gradient(140deg, var(--optic-card-start), var(--optic-card-end) 75%);
+  box-shadow: 0 9px 16px -10px color-mix(in srgb, var(--optic-shadow-ink) 52%, transparent);
+  color: inherit;
+  text-decoration: none;
+}
+
+.optic-card::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--optic-art) center 49% / var(--optic-card-art-size) no-repeat;
+}
+
+.optic-card--file {
+  --optic-art: var(--optic-file-art);
+}
+
+.optic-card--diode {
+  --optic-art: var(--optic-diode-art);
+}
+
+.optic-card--network {
+  --optic-art: var(--optic-network-art);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .optic-card:hover {
+    z-index: 1;
+    border-color: var(--optic-accent);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--optic-accent) 48%, transparent),
+      0 0 22px color-mix(in srgb, var(--optic-accent) 22%, transparent);
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .optic-card {
+    transition: transform 170ms ease-out, border-color 170ms ease-out, box-shadow 170ms ease-out;
+  }
+
+  .optic-card:hover {
+    transform: scale(1.025);
+  }
+}
+
+.optic-card:focus-visible,
+body.role-home :is(.brand, .lang-btn):focus-visible {
+  outline: 2px solid var(--optic-accent);
+  outline-offset: 3px;
+}
+
+.optic-card-top {
+  display: flex;
+  align-items: center;
+  gap: 1.85546875cqw;
+  margin-inline: 4cqw 1.4cqw;
+}
+
+.optic-card-top svg {
+  width: 3.7109375cqw;
+  height: 3.125cqw;
+  flex: 0 0 auto;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.optic-card-rule {
+  width: 1px;
+  height: 3.02734375cqw;
+  flex: 0 0 auto;
+  background: var(--optic-rule);
+}
+
+.optic-card-top h2 {
+  min-width: max-content;
+  margin: 0;
+  font: 700 clamp(.72rem, .5rem + .48vw, 1.15rem)/1 var(--sans);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.optic-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1.3cqw;
+  align-self: center;
+  width: min(74.4%, 22.46cqw);
+  min-height: max(2.2rem, 3.7109375cqw);
+  margin-top: auto;
+  padding-inline: 2.05cqw 1cqw;
+  border-radius: 999px;
+  background: linear-gradient(105deg, var(--optic-button-lit), var(--optic-button));
+  box-shadow: inset 0 0 9px color-mix(in srgb, var(--optic-button-ink) 15%, transparent);
+  color: var(--optic-button-ink);
+  font: 750 clamp(.875rem, .65rem + .56vw, 1.45rem)/1 var(--sans);
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.optic-btn svg {
+  width: max(20px, 2.34cqw);
+  height: auto;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@media (min-width: 68.75rem), (min-width: 62.5rem) and (min-height: 40.625rem) {
+  body.role-home {
+    --optic-nav-height: clamp(3.375rem, 6dvh, 5.25rem);
+  }
+
+  body.role-home .topbar {
+    min-height: var(--optic-nav-height);
+  }
+
+  body.role-home .app-shell {
+    display: flex;
+  }
+
+  .view.view-home {
+    flex: 1;
+    min-width: 0;
+    min-height: calc(100dvh - var(--optic-nav-height));
+  }
+
+  .optic-hero {
+    display: grid;
+    align-items: center;
+    flex: 2 0 auto;
+    min-height: clamp(10.5rem, min(17.6cqw, 30dvh), 33.75rem);
+    padding-block: 0.5rem 1rem;
+  }
+
+  .optic-hero::before {
+    inset: 0 0 0 auto;
+    height: 100%;
+    width: min(100%, 175dvh);
+    mask-image: linear-gradient(90deg, transparent, black 12%);
+  }
+
+  .optic-motto {
+    font-size: clamp(2.5rem, 1.45rem + min(2.85vw, 5dvh), 6.5rem);
+  }
+
+  .optic-card {
+    --optic-card-art-size: min(100%, 62dvh) auto;
+    min-height: clamp(13.75rem, min(24cqw, 42dvh), 46.25rem);
+    padding-block: clamp(20px, min(2.34cqw, 4.2dvh), 60px) clamp(20px, min(2.15cqw, 3.8dvh), 56px);
+    border-radius: clamp(12px, 1.17cqw, 28px);
+  }
+
+  .optic-card-top {
+    margin-inline: clamp(22px, 13%, 96px) 5%;
+  }
+
+  .optic-card-top svg {
+    width: clamp(38px, min(3.71cqw, 6.6dvh), 96px);
+    height: clamp(32px, min(3.125cqw, 5.6dvh), 80px);
+  }
+
+  .optic-card-rule {
+    height: clamp(31px, min(3.027cqw, 5.4dvh), 78px);
+  }
+
+  .optic-card-top h2 {
+    font-size: clamp(.92rem, .58rem + min(.62vw, 1.15dvh), 1.65rem);
+  }
+
+  .optic-btn {
+    width: min(74.4%, 40dvh);
+    min-height: clamp(2.375rem, min(3.71cqw, 6.6dvh), 6rem);
+    font-size: clamp(1rem, .7rem + min(.96vw, 1.7dvh), 2.5rem);
+  }
+
+  .optic-btn svg {
+    width: clamp(24px, min(2.34cqw, 4.16dvh), 58px);
+  }
+
+  .view.view-home::after {
+    flex: 1 0 auto;
+    min-height: clamp(5rem, min(9.375cqw, 16dvh), 17.5rem);
+  }
+}
+
+@media (width > 47.5rem) and (width <= 62.5rem) {
+  .optic-card-top h2 {
+    font-size: clamp(.6rem, .34rem + .62vw, .98rem);
+  }
+}
+
+@media (width > 47.5rem) and (width <= 56.25rem) {
+  .optic-card .optic-card-top {
+    gap: 1.25cqw;
+    margin-inline: 2.6cqw 1.1cqw;
+  }
+}
+
+@media (max-width: 47.5rem) {
+  body.role-home .topbar {
+    padding-inline: max(16px, env(safe-area-inset-left)) max(16px, env(safe-area-inset-right));
+  }
+
+  .view.view-home::after {
+    min-height: 4.75rem;
+    background-size: auto 100%;
+  }
+
+  .optic-hero {
+    min-height: clamp(12.5rem, 42cqw, 17.5rem);
+    padding: 1.25rem 6cqw 5.8rem;
+  }
+
+  .optic-hero::before {
+    inset: auto 0 0;
+    height: clamp(6.75rem, 30cqw, 11.875rem);
+    background: var(--optic-hero-art) right bottom / auto 100% no-repeat;
+    mask-image: linear-gradient(transparent, black 14%);
+  }
+
+  .optic-motto {
+    font-size: clamp(1.65rem, 1.15rem + 2.7vw, 2.875rem);
+  }
+
+  .optic-motto-lines > span {
+    max-width: 100%;
+    transform: none;
+  }
+
+  .optic-board {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    width: min(100% - 32px, 510px);
+    margin-inline: auto;
+  }
+
+  .optic-card {
+    --optic-card-art-size: min(100%, 22rem) auto;
+    min-height: 13.7rem;
+    padding: 1.15rem 0;
+    border-radius: 12px;
+  }
+
+  .optic-card .optic-card-top {
+    gap: 14px;
+    margin-inline: clamp(16px, 8cqw, 40px) 12px;
+  }
+
+  .optic-card-top svg {
+    width: 36px;
+    height: 30px;
+  }
+
+  .optic-card-rule {
+    height: 28px;
+  }
+
+  .optic-card-top h2 {
+    font-size: 1rem;
+  }
+
+  .optic-btn {
+    width: min(78%, 230px);
+    min-height: 2.375rem;
+    gap: 12px;
+    font-size: 1rem;
+  }
+}
+
+@media (max-width: 22rem) {
+  body.role-home .topbar {
+    padding-inline: .5rem;
+  }
+}

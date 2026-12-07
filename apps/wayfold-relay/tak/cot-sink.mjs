@@ -19,6 +19,10 @@ const ALLOWED_ORIGIN = new Set([
   "https://127.0.0.1:4173",
   "http://localhost:4173",
   "https://localhost:4173",
+  "http://127.0.0.1:5173",
+  "https://127.0.0.1:5173",
+  "http://localhost:5173",
+  "https://localhost:5173",
 ]);
 
 /** Same laboratory gate as the optical receiver. One symbol, 1536 bytes, synthetic only. */
@@ -55,15 +59,21 @@ export function readClientText(buffer) {
   return { text: payload.toString("utf8") };
 }
 
-function serverFrame(text) {
+export function serverFrame(text) {
   const payload = Buffer.from(text);
-  const header = Buffer.alloc(2);
+  if (payload.length > 0xffff) throw new RangeError("CoT WebSocket frame too large");
+  const header = Buffer.alloc(payload.length < 126 ? 2 : 4);
   header[0] = 0x81;
-  header[1] = payload.length;
+  if (header.length === 2) {
+    header[1] = payload.length;
+  } else {
+    header[1] = 126;
+    header.writeUInt16BE(payload.length, 2);
+  }
   return Buffer.concat([header, payload]);
 }
 
-export function listenCotSink() {
+export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
   const udp = createSocket("udp4");
   const live = new Set();
   const server = createServer((_req, res) => {
@@ -74,7 +84,7 @@ export function listenCotSink() {
     const origin = req.headers.origin || "";
     const key = req.headers["sec-websocket-key"];
     const path = req.url || "";
-    if ((path !== "/cot" && path !== "/live") || !key || !ALLOWED_ORIGIN.has(origin)) {
+    if ((path !== "/cot" && path !== "/live") || !key || !allowedOrigins.has(origin)) {
       socket.destroy();
       return;
     }
@@ -104,8 +114,8 @@ export function listenCotSink() {
         socket.end();
         return;
       }
-      udp.send(Buffer.from(frame.text), TARGET_PORT, TARGET_HOST, () => {
-        socket.write(serverFrame(answer));
+      udp.send(Buffer.from(frame.text), TARGET_PORT, TARGET_HOST, (error) => {
+        socket.write(serverFrame(error ? "no" : answer));
         socket.end();
       });
     });

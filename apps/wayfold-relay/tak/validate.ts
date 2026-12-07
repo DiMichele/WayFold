@@ -13,7 +13,6 @@ export interface ValidateOptions {
   now: number;
   allow: readonly string[];
   skewMs?: number;
-  staleWindowMs?: number;
 }
 
 export type CotVerdict =
@@ -128,13 +127,13 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
     if (!attrs[key] || !TIME_RE.test(attrs[key])) return { ok: false, reason: "time" };
   }
   const skew = options.skewMs ?? 5 * 60 * 1000;
-  const windowMs = options.staleWindowMs ?? 24 * 60 * 60 * 1000;
   const time = Date.parse(attrs.time!);
   const start = Date.parse(attrs.start!);
   const stale = Date.parse(attrs.stale!);
   if (!Number.isFinite(time) || Math.abs(time - options.now) > skew) return { ok: false, reason: "time" };
-  if (!Number.isFinite(start) || Math.abs(start - time) > windowMs) return { ok: false, reason: "time" };
-  if (!Number.isFinite(stale) || stale <= options.now || stale < time || stale - time > windowMs) {
+  if (!Number.isFinite(start)) return { ok: false, reason: "time" };
+  // Lifetime is the producer's choice. WinTAK markers are often valid for 365 days.
+  if (!Number.isFinite(stale) || stale <= options.now || stale < time) {
     return { ok: false, reason: "stale" };
   }
 
@@ -224,12 +223,12 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
   return {
     ok: true,
     event: {
-      uid: attrs.uid,
-      type: attrs.type,
-      how: attrs.how,
-      time: attrs.time!,
-      start: attrs.start!,
-      stale: attrs.stale!,
+      uid: attrs.uid ?? "",
+      type: attrs.type ?? "",
+      how: attrs.how ?? "",
+      time: attrs.time ?? "",
+      start: attrs.start ?? "",
+      stale: attrs.stale ?? "",
       lat,
       lon,
       ...geo,

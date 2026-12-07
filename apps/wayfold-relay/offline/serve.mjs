@@ -3,7 +3,11 @@ import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { fileURLToPath } from "node:url";
+import { listenCotSink } from "../tak/cot-sink.mjs";
+import { listenNffiSink } from "../tak/nffi-sink.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const distRoot = path.resolve(process.argv[2] || path.join(here, "..", "dist"));
@@ -107,6 +111,30 @@ function attachWisp(srv, wisp) {
   });
 }
 
+async function listenHttps(server) {
+  const listen = async (port) => {
+    const ready = once(server, "listening");
+    server.listen(port, "0.0.0.0");
+    await ready;
+    return server.address().port;
+  };
+  try {
+    return await listen(PORT);
+  } catch (error) {
+    if (error.code !== "EADDRINUSE") throw error;
+    const port = await listen(0);
+    console.log(`Porta HTTPS ${PORT} occupata: uso ${port}. L'indirizzo localhost non cambia.`);
+    return port;
+  }
+}
+
+function openBrowser(url) {
+  const explorer = path.join(process.env.SystemRoot ?? "C:\\Windows", "explorer.exe");
+  const browser = spawn(explorer, [url], { detached: true, stdio: "ignore", windowsHide: true });
+  browser.once("error", () => console.warn(`Apertura automatica non riuscita. Apri ${url} nel browser.`));
+  browser.unref();
+}
+
 async function main() {
   if (!fs.existsSync(distRoot)) {
     console.error(`Cartella dist non trovata: ${distRoot}`);
@@ -129,18 +157,23 @@ async function main() {
   const local = http.createServer(serveStatic);
   attachWisp(local, wisp);
 
-  await Promise.all([
-    new Promise((resolve) => secure.listen(PORT, "0.0.0.0", resolve)),
-    new Promise((resolve) => local.listen(LOCAL_PORT, "127.0.0.1", resolve)),
-  ]);
+  // The TAK browser sockets must originate from WayFold running on this PC.
+  const origins = new Set([`http://localhost:${LOCAL_PORT}`, `http://127.0.0.1:${LOCAL_PORT}`]);
+  const cot = listenCotSink({ allowedOrigins: origins });
+  const nffi = listenNffiSink({ allowedOrigins: origins });
+  const ready = [once(cot, "listening"), once(nffi, "listening"), once(local, "listening")];
+  local.listen(LOCAL_PORT, "127.0.0.1");
+  const [httpsPort] = await Promise.all([listenHttps(secure), ...ready]);
+  const home = `http://localhost:${LOCAL_PORT}/`;
 
   console.log("");
   console.log("WayFold Relay — server locale (offline)");
   console.log("=======================================");
   console.log("");
   console.log("Su questo PC (invio file e Rete):");
-  console.log(`  http://localhost:${LOCAL_PORT}/`);
-  console.log(`  Rete:  http://localhost:${LOCAL_PORT}/#net`);
+  console.log(`  ${home}`);
+  console.log(`  Rete:  ${home}#net`);
+  console.log("  Ponti CoT e NFFI attivi. Per lo scambio nei due sensi, scegli Rete > CoT oppure Rete > NFFI su entrambi i PC.");
   if (wisp) console.log("  Scegli Condividi: l'altro dispositivo naviga attraverso la rete di questo PC.");
   console.log("");
   console.log("Telefono ricevente (stessa rete del PC, senza internet):");
@@ -148,12 +181,16 @@ async function main() {
   if (ips.length === 0) {
     console.log("  (collega Wi‑Fi o hotspot, poi riavvia se serve)");
   } else {
-    for (const ip of ips) console.log(`  https://${ip}:${PORT}/receive/`);
+    for (const ip of ips) console.log(`  https://${ip}:${httpsPort}/receive/`);
   }
   console.log("  Prima visita: accetta l'avviso sul certificato (autofirmato), poi consenti la fotocamera.");
   console.log("");
   console.log("Ctrl+C per uscire.");
   console.log("");
+  if (process.platform === "win32" && process.argv.includes("--open", 3)) openBrowser(home);
 }
 
-main();
+main().catch((error) => {
+  console.error(`Avvio di WayFold Relay non riuscito: ${error.message}`);
+  process.exit(1);
+});

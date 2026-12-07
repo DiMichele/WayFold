@@ -2,9 +2,13 @@ import { CLOSE_SHUTDOWN, FAIL_CONNECT, FAIL_LIMIT, FAIL_POLICY, HIGH_WATER, type
 import { ClientPeer, GatewayPeer, type Peer, type StreamHost } from "../../wayfold-connect/src/peer.ts";
 import type { HelperStatus, ModemLink } from "../modem/modem.ts";
 import { unpackFrame } from "../tak/frame.ts";
-import { COT_TARGET, admitHost } from "../tak/gate.ts";
+import { COT_TARGET, NFFI_TARGET, admitHost } from "../tak/gate.ts";
+import { notePeerMarker, publishToLocalTak } from "../tak/exchange.ts";
 import { acceptLabXml, isCotGatewayActive } from "../tak/lab.ts";
-import { paintTakPanels } from "../tak/panel.ts";
+import { unpackNffiFrame } from "../tak/nffi-frame.ts";
+import { notePeerTrack, publishToLocalNffi } from "../tak/nffi-exchange.ts";
+import { acceptNffiXml } from "../tak/nffi-lab.ts";
+import { paintNffiPanels, paintTakPanels } from "../tak/panel.ts";
 
 /**
  * The WFL1 link running inside the page, no helper needed.
@@ -23,7 +27,25 @@ const MAX_BUFFERED = 32 * 1024 * 1024;
 
 export type Role = "share" | "join";
 
-/** Mux carries bytes; Wisp needs message boundaries back. */
+function deliverPeerCot(msg: Uint8Array): void {
+  const frame = unpackFrame(msg);
+  const verdict = acceptLabXml(frame.ok ? frame.xml : "", "in");
+  if (frame.ok && verdict.ok) {
+    notePeerMarker(verdict.event.uid);
+    publishToLocalTak(frame.xml);
+  }
+  paintTakPanels(verdict.ok ? verdict.event.uid : "");
+}
+
+function deliverPeerNffi(msg: Uint8Array): void {
+  const frame = unpackNffiFrame(msg);
+  const verdict = acceptNffiXml(frame.ok ? frame.xml : "", "in");
+  if (frame.ok && verdict.ok) {
+    notePeerTrack(verdict.track.uid);
+    publishToLocalNffi(frame.xml);
+  }
+  paintNffiPanels(verdict.ok ? verdict.track.uid : "");
+}
 function frameMessage(msg: Uint8Array): Uint8Array {
   const out = new Uint8Array(4 + msg.length);
   new DataView(out.buffer).setUint32(0, msg.length);
@@ -207,6 +229,8 @@ class WispEgress implements StreamHost {
   private deskFrame = new Deframer();
   private cotId: number | null = null;
   private cotFrame = new Deframer();
+  private nffiId: number | null = null;
+  private nffiFrame = new Deframer();
   deskIn: ((msg: Uint8Array) => void) | null = null;
   onDesk: (() => void) | null = null;
   opened = 0;
@@ -223,7 +247,11 @@ class WispEgress implements StreamHost {
         return;
       }
       if (id === this.cotId) {
-        for (const msg of this.cotFrame.push(bytes)) this.ingestCot(msg);
+        for (const msg of this.cotFrame.push(bytes)) deliverPeerCot(msg);
+        return;
+      }
+      if (id === this.nffiId) {
+        for (const msg of this.nffiFrame.push(bytes)) deliverPeerNffi(msg);
         return;
       }
       const c = this.conns.get(id);
@@ -233,11 +261,13 @@ class WispEgress implements StreamHost {
     end: (id) => {
       if (id === this.deskId) this.deskId = null;
       if (id === this.cotId) this.cotId = null;
+      if (id === this.nffiId) this.nffiId = null;
       this.drop(id);
     },
     reset: (id) => {
       if (id === this.deskId) this.deskId = null;
       if (id === this.cotId) this.cotId = null;
+      if (id === this.nffiId) this.nffiId = null;
       this.drop(id);
     },
   };
@@ -250,6 +280,7 @@ class WispEgress implements StreamHost {
     this.mux = null;
     this.deskId = null;
     this.cotId = null;
+    this.nffiId = null;
     for (const id of [...this.conns.keys()]) this.drop(id);
   }
 
@@ -267,8 +298,15 @@ class WispEgress implements StreamHost {
 
   sendCot(frame: Uint8Array): boolean {
     const mux = this.mux;
-    if (!mux || this.cotId === null || !isCotGatewayActive()) return false;
+    if (!mux || this.cotId === null) return false;
     mux.send(this.cotId, frameMessage(frame));
+    return true;
+  }
+
+  sendNffi(frame: Uint8Array): boolean {
+    const mux = this.mux;
+    if (!mux || this.nffiId === null) return false;
+    mux.send(this.nffiId, frameMessage(frame));
     return true;
   }
 
@@ -293,6 +331,11 @@ class WispEgress implements StreamHost {
       this.cotId = null;
       mux?.reset(id);
     }
+    if (this.nffiId !== null) {
+      const id = this.nffiId;
+      this.nffiId = null;
+      mux?.reset(id);
+    }
     for (const id of [...this.conns.keys()]) {
       this.drop(id);
       mux?.reset(id);
@@ -300,13 +343,7 @@ class WispEgress implements StreamHost {
   }
 
   openCount(): number {
-    return this.conns.size + (this.cotId !== null ? 1 : 0);
-  }
-
-  private ingestCot(msg: Uint8Array): void {
-    const frame = unpackFrame(msg);
-    const verdict = acceptLabXml(frame.ok ? frame.xml : "", "in");
-    paintTakPanels(verdict.ok ? verdict.event.uid : "");
+    return this.conns.size + (this.cotId !== null ? 1 : 0) + (this.nffiId !== null ? 1 : 0);
   }
 
   private drop(id: number): void {
@@ -322,10 +359,16 @@ class WispEgress implements StreamHost {
     if (!mux || this.conns.has(id)) return;
     const gate = admitHost(host, isCotGatewayActive());
     if (gate === "deny") return mux.openFail(id, FAIL_POLICY);
-    if (gate === "cot") {
-      if (this.cotId !== null) return mux.openFail(id, FAIL_LIMIT);
-      this.cotId = id;
-      this.cotFrame = new Deframer();
+    if (gate === "cot" || gate === "nffi") {
+      const taken = gate === "cot" ? this.cotId : this.nffiId;
+      if (taken !== null) return mux.openFail(id, FAIL_LIMIT);
+      if (gate === "cot") {
+        this.cotId = id;
+        this.cotFrame = new Deframer();
+      } else {
+        this.nffiId = id;
+        this.nffiFrame = new Deframer();
+      }
       mux.openOk(id);
       return;
     }
@@ -403,6 +446,8 @@ export class LocalLink implements ModemLink {
   private deskOpening = false;
   private cotWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
   private cotOpening = false;
+  private nffiWriter: WritableStreamDefaultWriter<Uint8Array> | null = null;
+  private nffiOpening = false;
   onDeskReady: (() => void) | null = null;
 
   constructor(role: Role, name: string, wispUrl: string) {
@@ -460,13 +505,22 @@ export class LocalLink implements ModemLink {
   }
 
   sendCot(frame: Uint8Array): boolean {
-    if (!isCotGatewayActive()) return false;
     if (this.egress?.sendCot(frame)) return true;
     if (!this.cotWriter) {
       void this.ensureCot();
       return false;
     }
     void this.cotWriter.write(frame).catch(() => undefined);
+    return true;
+  }
+
+  sendNffi(frame: Uint8Array): boolean {
+    if (this.egress?.sendNffi(frame)) return true;
+    if (!this.nffiWriter) {
+      void this.ensureNffi();
+      return false;
+    }
+    void this.nffiWriter.write(frame).catch(() => undefined);
     return true;
   }
 
@@ -497,11 +551,11 @@ export class LocalLink implements ModemLink {
   }
 
   async ensureCot(): Promise<void> {
-    if (!isCotGatewayActive() || this.role !== "join" || !this.tunnels || this.cotWriter || this.cotOpening || !this.connected) return;
+    if (this.role !== "join" || !this.tunnels || this.cotWriter || this.cotOpening || !this.connected) return;
     this.cotOpening = true;
     try {
       const streams = await this.tunnels.open(COT_TARGET);
-      if (!this.connected || !isCotGatewayActive()) {
+      if (!this.connected) {
         await streams.write.abort().catch(() => undefined);
         return;
       }
@@ -522,12 +576,55 @@ export class LocalLink implements ModemLink {
         if (next.done) break;
         const frame = unpackFrame(new Uint8Array(next.value));
         const verdict = acceptLabXml(frame.ok ? frame.xml : "", "in");
+        if (frame.ok && verdict.ok) {
+          notePeerMarker(verdict.event.uid);
+          publishToLocalTak(frame.xml);
+        }
         paintTakPanels(verdict.ok ? verdict.event.uid : "");
       }
     } catch {
       /* stream reset */
     } finally {
       this.cotWriter = null;
+    }
+  }
+
+  async ensureNffi(): Promise<void> {
+    if (this.role !== "join" || !this.tunnels || this.nffiWriter || this.nffiOpening || !this.connected) return;
+    this.nffiOpening = true;
+    try {
+      const streams = await this.tunnels.open(NFFI_TARGET);
+      if (!this.connected) {
+        await streams.write.abort().catch(() => undefined);
+        return;
+      }
+      this.nffiWriter = streams.write.getWriter();
+      void this.readNffi(streams.read);
+    } catch {
+      this.nffiWriter = null;
+    } finally {
+      this.nffiOpening = false;
+    }
+  }
+
+  private async readNffi(read: ReadableStream<ArrayBuffer>): Promise<void> {
+    const reader = read.getReader();
+    try {
+      for (;;) {
+        const next = await reader.read();
+        if (next.done) break;
+        const frame = unpackNffiFrame(new Uint8Array(next.value));
+        const verdict = acceptNffiXml(frame.ok ? frame.xml : "", "in");
+        if (frame.ok && verdict.ok) {
+          notePeerTrack(verdict.track.uid);
+          publishToLocalNffi(frame.xml);
+        }
+        paintNffiPanels(verdict.ok ? verdict.track.uid : "");
+      }
+    } catch {
+      /* stream reset */
+    } finally {
+      this.nffiWriter = null;
     }
   }
 
@@ -594,7 +691,9 @@ export class LocalLink implements ModemLink {
 
   close(): void {
     void this.deskWriter?.abort().catch(() => undefined);
+    void this.nffiWriter?.abort().catch(() => undefined);
     this.deskWriter = null;
+    this.nffiWriter = null;
     this.peer.disconnect(CLOSE_SHUTDOWN);
     window.clearInterval(this.timer);
     this.listeners.clear();

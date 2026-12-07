@@ -1,21 +1,24 @@
 WayFold Relay — pacchetto offline
 =================================
 
-Questo zip contiene l'app Relay completa e un server locale.
-Non serve internet né installare la PWA.
+Questo ZIP contiene una pagina HTML autonoma e, in alternativa, un avvio
+locale con ponte CoT. Non serve installare la PWA.
 
-REQUISITI
----------
-• Windows 10/11 (PC che fa da server)
-• Telefono con browser (Chrome/Safari) per ricevere
-• Stessa rete locale tra PC e telefono (Wi‑Fi, hotspot del PC senza internet, ecc.)
-
-AVVIO (sul PC senza connessione)
+SOLO HTML: TRASFERIMENTO DI FILE
 --------------------------------
-1. Copia l'intera cartella dal USB sul disco (es. C:\WayFold-Relay-offline\)
-2. Doppio clic su  Avvia-Relay.bat
-3. Si apre il browser su http://localhost:8080/ ; nella finestra nera
-   compaiono anche gli indirizzi per il telefono
+Estrai «WayFold Transfer.html» e aprilo su entrambi i dispositivi:
+«Invia» sul mittente, «Ricevi» sul ricevente. Per la fotocamera da file
+locale usa Firefox. Non servono il BAT, una rete tra i PC o un server.
+Eventuali esportazioni CoT o NFFI passano come normali file, senza
+conversione, sincronizzazione live o import automatico in WinTAK.
+
+AVVIO CON IL BAT (WINDOWS)
+--------------------------
+1. Fai «Estrai tutto» sullo ZIP. Lascia Avvia-Relay.bat e runtime/ insieme.
+2. Fai doppio clic su Avvia-Relay.bat e lascia aperta la finestra.
+3. WayFold si apre nel browser quando è pronto. Se non si apre, visita
+   http://localhost:8080/.
+   Nella finestra compaiono anche gli indirizzi per il telefono.
 
 MITTENTE (schermo con QR)
 -------------------------
@@ -29,6 +32,39 @@ Sul telefono, stessa rete del PC, apri l'indirizzo indicato dal server, es.:
   https://192.168.x.x:8443/receive/
 Accetta certificato + consenti fotocamera.
 Inquadra il QR sullo schermo del PC.
+
+WINTAK-CIV: MARKER E POSIZIONI OTTICHE
+-------------------------------------
+Per scambiare CoT XML live fra due WinTAK-CIV, apri Avvia-Relay.bat su
+entrambi i PC e usa la pagina che si apre. Il ponte del mittente legge gli
+eventi e quello del ricevente li consegna. La pagina HTML aperta dal disco
+è autonoma per lo scambio di file. Il ponte locale non è un TAK Server.
+
+Su entrambi i WinTAK usa callsign distinti e verifica che sia attivo l'ingresso
+UDP Default 4242. Il ponte consegna a WinTAK sulla porta locale, non via LAN;
+non serve aprirla nel firewall. Usa WayFold dal browser dello stesso PC,
+all'indirizzo localhost aperto dal launcher.
+
+• Solo andata: sul primo PC scegli Diodo > Trasmetti > CoT. Sul secondo scegli
+  Diodo > Ricevi e inquadra il primo schermo.
+• Andata e ritorno: scegli Rete > CoT su entrambi i PC; sul primo scegli
+  Condividi, sul secondo Collegati. Premi Avvia su entrambi. Ogni webcam
+  deve inquadrare lo schermo dell'altro PC. Confronta il codice e conferma
+  con Autorizza sul primo PC. Non usare la scheda Web per lo scambio CoT.
+
+L'ingresso live si basa sugli eventi CoT XML effettivamente emessi sul multicast
+locale. Non converte Protobuf, non inoltra automaticamente ciò che WinTAK ha
+solo ricevuto dalla VPN e non trasferisce lo storico: per KML/KMZ usa Diodo >
+File e importa il file ricevuto in WinTAK. Per la prima prova usa un marker
+fittizio distinto per ciascun PC e verifica la comparsa sulla mappa opposta.
+NFFI 1.4
+---------
+Il BAT avvia anche il ponte NFFI, sulla stessa pagina del CoT. Il sistema
+locale invia le tracce a 127.0.0.1:5527, in TCP oppure in UDP. Ogni messaggio
+è un NFFIMessage con una o più track: il ponte le divide e ne manda una alla
+volta. Sull'altro PC il tracker ascolta TCP 127.0.0.1:5528, dove il ponte
+consegna. Scegli Diodo > NFFI per un solo verso, oppure Rete > NFFI su
+entrambi i PC per lo scambio nei due sensi. Il ponte non traduce NFFI in CoT.
 
 RETE: ESTENDERE LA RETE DI QUESTO PC A UN ALTRO DISPOSITIVO
 ------------------------------------------------------------
@@ -70,9 +106,8 @@ Chiudi la finestra del server o premi Ctrl+C.
 
 STRUTTURA
 ---------
-  dist/           App web (già compilata)
-  node/           Node.js portatile (non serve installazione)
-  offline/        Server, uscita Rete e certificati
-  Avvia-Relay.bat Avvio rapido
+  WayFold Transfer.html  Pagina autonoma per inviare e ricevere file
+  Avvia-Relay.bat        Avvio locale con ponte CoT
+  runtime/              File necessari al BAT e guida. Non spostarla.
 
 Il trasferimento dei file avviene solo via luce (QR); internet non è usato.

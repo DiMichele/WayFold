@@ -5,9 +5,10 @@ Modulo applicativo per eventi CoT sintetici di laboratorio. Non è un tunnel IP.
 ## Decisioni
 
 - Si accetta XML CoT, un evento per messaggio, al massimo 4096 byte. I controlli `t-` restano fuori.
-- Passano gli eventi reali già registrati in WinTAK: posizione, marker e simboli, con il loro uid, callsign e dettaglio. Il tipo `a-h` non è più scartato.
+- Passano gli eventi reali già registrati in WinTAK: posizione, marker e simboli, con il loro uid, callsign e dettaglio. Il tipo `a-h` non è più scartato. La durata non ha un tetto: un marker con `stale` a 365 giorni passa. Si scarta solo uno `stale` già nel passato, o precedente a `time`.
 - Il Diodo trasporta l'evento in una busta esistente con tipo `application/x-wf-cot`. Il ricevitore valida di nuovo.
 - Sul PC che trasmette, `tak/cot-sink.mjs` legge il multicast CoT e la pagina TX lo mette nel QR. Sul PC che riceve, lo stesso processo lo rimanda a `127.0.0.1:4242`.
+- NFFI 1.4 usa la scheda accanto e `tak/nffi-sink.mjs`. L'ingresso è TCP o UDP `127.0.0.1:5527`; la consegna è TCP `127.0.0.1:5528`. Un messaggio con più track viene diviso, una track per QR. Non viene tradotto in CoT.
 - La scheda TAK del Diodo può ancora muovere fino a quattro marker fittizi. Non sono più l'unico traffico.
 - Il ponte, con il gateway attivo, ammette solo lo stream `cot` e chiude navigazione e socket di uscita di quella sessione.
 - Il Diodo non aggiunge cifratura. Il ponte riusa la sessione ottica già cifrata.
@@ -17,5 +18,5 @@ Modulo applicativo per eventi CoT sintetici di laboratorio. Non è un tunnel IP.
 
 - Nessun protobuf e nessun TAK Server. I tipi reali passano; i controlli `t-` no.
 - WinTAK-CIV 5.8 ascolta il CoT su `0.0.0.0:4242`. Nel suo URI l'host è un gruppo multicast, non l'indirizzo di bind: `udp://127.0.0.1:4242` fallisce con WSA 10049.
-- Il profilo Optical Network ha un mux `cot` bidirezionale. Non è il trasporto di questo laboratorio.
+- Il profilo Optical Network porta i marker nei due sensi sullo stesso collegamento: ogni WinTAK riceve quelli dell'altro. Il canale `cot` resta aperto insieme alla navigazione.
 - La misura da schermo a fotocamera non è stata eseguita. Il report di laboratorio è `lab/tak-civ/verification-report.md`.

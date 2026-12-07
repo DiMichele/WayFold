@@ -1,6 +1,7 @@
 import { envelopeDigest, parseEnvelope } from "../shared/envelope.ts";
 import { LTDecoder } from "../shared/fountain.ts";
 import { t } from "../shared/i18n.ts";
+import { availableVideoInput, bindCameraPicker, openVideoInput, trackDeviceId, type CameraPicker } from "../shared/cameras.ts";
 import {
   ENVELOPE_FIXED_LEN,
   MAX_FILENAME_BYTES,
@@ -30,7 +31,9 @@ import { decodeLiveRecord, isLiveMime, isNewerLive, type LiveRecord } from "./li
 import { acceptVideoPacket, renderVideoStats, resetVideoPlayback } from "./video-rx.ts";
 import { COT_MIME } from "../tak/diode-adapter.ts";
 import { acceptLabXml, lab, latestByUid, noteCotMeasured } from "../tak/lab.ts";
-import { paintTakPanels } from "../tak/panel.ts";
+import { NFFI_MIME } from "../tak/nffi-adapter.ts";
+import { acceptNffiXml } from "../tak/nffi-lab.ts";
+import { paintNffiPanels, paintTakPanels } from "../tak/panel.ts";
 import { isVideoMime } from "./video-wire.ts";
 import { checkPolicy } from "./policy.ts";
 
@@ -57,6 +60,10 @@ let mounted = false;
 let running = false;
 let suspended = false;
 let stream: MediaStream | null = null;
+let cameraPicker: CameraPicker | null = null;
+let preferredCamera = "";
+let cameraChoice = "";
+let cameraPending = false;
 let captureGen = 0;
 let statsTimer: number | null = null;
 const workers: Worker[] = [];
@@ -249,6 +256,28 @@ async function complete(session: OpenSession, payload: Uint8Array): Promise<void
     window.dispatchEvent(new CustomEvent("wf-lab-cot", { detail: xml }));
     return;
   }
+  if (parsed.mime.split(";")[0]!.trim().toLowerCase() === NFFI_MIME) {
+    let xml = "";
+    try {
+      xml = new TextDecoder("utf-8", { fatal: true }).decode(parsed.file);
+    } catch {
+      counts.rejected++;
+      renderStats();
+      return;
+    }
+    const verdict = acceptNffiXml(xml, "in");
+    if (!verdict.ok) {
+      counts.rejected++;
+      paintNffiPanels();
+      renderStats();
+      return;
+    }
+    counts.received++;
+    paintNffiPanels(verdict.track.uid);
+    renderStats();
+    window.dispatchEvent(new CustomEvent("wf-lab-nffi", { detail: xml }));
+    return;
+  }
   const policy = currentPolicy();
   const verdict = checkPolicy(policy, { filename: parsed.filename, size: parsed.file.length });
   if (!verdict.ok) {
@@ -335,55 +364,105 @@ function showFocusReticle(point: FocusPoint): void {
   mark.classList.add("is-flash");
 }
 
-async function acquireCamera(): Promise<MediaStream> {
-  const video: MediaTrackConstraints = {
-    facingMode: { ideal: "environment" },
-    width: { ideal: CAPTURE_WIDTH },
-    height: { ideal: Math.round((CAPTURE_WIDTH * 3) / 4) },
-    frameRate: { ideal: CAPTURE_FPS },
-  };
-  Object.assign(video, { focusMode: { ideal: "continuous" } });
-  try {
-    return await navigator.mediaDevices.getUserMedia({ audio: false, video });
-  } catch (preferredErr) {
-    try {
-      return await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
-    } catch {
-      throw preferredErr;
-    }
-  }
-}
-
 function releaseCamera(): void {
+  captureGen++;
+  cameraPending = false;
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
   const video = el<HTMLVideoElement>("dr-video");
   if (video) video.srcObject = null;
 }
 
-async function attachCamera(): Promise<boolean> {
+async function attachCamera(deviceId: string, gen: number): Promise<boolean> {
   const video = el<HTMLVideoElement>("dr-video");
   if (!video) return false;
-  const attempt = ++captureGen;
-  try {
-    const next = await acquireCamera();
-    if (!running || attempt !== captureGen) {
-      next.getTracks().forEach((track) => track.stop());
-      return false;
-    }
-    stream = next;
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : String(error);
-    const denied = /NotAllowedError|Permission denied|PermissionDismissed/i.test(msg);
-    showBanner("dr-error", denied ? t("receive.deniedHelp") : t("receive.cameraError", { msg }));
-    logEvent("error", "diode.log.rxCameraError", { msg });
+  const fallback = { facingMode: { ideal: "environment" } };
+  const constraints = {
+    ...fallback,
+    width: { ideal: CAPTURE_WIDTH },
+    height: { ideal: Math.round((CAPTURE_WIDTH * 3) / 4) },
+    frameRate: { ideal: CAPTURE_FPS },
+    focusMode: { ideal: "continuous" },
+  };
+  const next = await openVideoInput(deviceId, constraints, fallback);
+  if (!running || gen !== captureGen) {
+    next.getTracks().forEach((track) => track.stop());
     return false;
   }
-  video.srcObject = stream;
-  await video.play().catch(() => undefined);
+  stream = next;
+  cameraChoice = deviceId;
+  suspended = false;
+  video.srcObject = next;
+  void video.play().catch(() => undefined);
+  next.getVideoTracks()[0]?.addEventListener("ended", () => {
+    if (stream !== next) return;
+    releaseCamera();
+    suspended = true;
+    renderControls();
+    void cameraPicker?.refresh();
+  }, { once: true });
+  roi.reset();
+  colorRect = null;
+  if (getOptFlags().perf) optTrace.negotiatedFps = next.getVideoTracks()[0]?.getSettings().frameRate ?? 0;
   void focusAt({ x: 0.5, y: 0.5 }, "continuous", "startup");
-  scheduleFrame(captureGen);
+  scheduleFrame(gen);
+  void cameraPicker?.refresh();
   return true;
+}
+
+function showCameraError(error: unknown): void {
+  const msg = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  const denied = /NotAllowedError|Permission denied|PermissionDismissed/i.test(msg);
+  showBanner("dr-error", denied ? t("receive.deniedHelp") : t("receive.cameraError", { msg }));
+  logEvent("error", "diode.log.rxCameraError", { msg });
+}
+
+async function openPreferredCamera(): Promise<boolean> {
+  const gen = ++captureGen;
+  cameraPending = true;
+  try {
+    const id = await availableVideoInput(preferredCamera);
+    return gen === captureGen && await attachCamera(id, gen);
+  } catch (error) {
+    if (gen === captureGen) showCameraError(error);
+    return false;
+  } finally {
+    if (gen === captureGen) cameraPending = false;
+  }
+}
+
+async function chooseCamera(id: string): Promise<void> {
+  if (cameraPending) return;
+  if (!running || document.hidden) {
+    preferredCamera = id;
+    return;
+  }
+  const previous = trackDeviceId(stream);
+  const previousChoice = cameraChoice;
+  releaseCamera();
+  suspended = true;
+  const gen = captureGen;
+  cameraPending = true;
+  try {
+    if (!await attachCamera(id, gen)) return;
+    preferredCamera = id;
+    showBanner("dr-error", null);
+  } catch (error) {
+    if (gen !== captureGen) return;
+    if (previous) {
+      try {
+        if (await attachCamera(previous, gen)) cameraChoice = previousChoice;
+      } catch {
+        // The previous device may have been disconnected as well.
+      }
+    }
+    if (gen === captureGen) showCameraError(error);
+  } finally {
+    if (gen === captureGen) {
+      cameraPending = false;
+      renderControls();
+    }
+  }
 }
 
 type VideoRVFC = HTMLVideoElement & {
@@ -594,19 +673,15 @@ async function start(): Promise<void> {
   grabGen = 0;
   renderControls();
   startWorkers();
-  const ok = await attachCamera();
-  if (!running) return;
+  const attempt = openPreferredCamera();
+  const gen = captureGen;
+  const ok = await attempt;
+  if (!running || gen !== captureGen) return;
   if (!ok) {
     stopRx(false);
     return;
   }
   if (getOptFlags().perf) {
-    try {
-      const settings = stream?.getVideoTracks()[0]?.getSettings?.() ?? {};
-      optTrace.negotiatedFps = Number(settings.frameRate) || 0;
-    } catch {
-      optTrace.negotiatedFps = 0;
-    }
     ensureOptHud(el("dr-camera"));
   }
   wake.acquire();
@@ -628,8 +703,8 @@ export function stopRx(log = true): void {
   colorForceFull = false;
   running = false;
   suspended = false;
-  captureGen++;
   releaseCamera();
+  void cameraPicker?.refresh();
   stopWorkers();
   wake.release();
   if (statsTimer !== null) {
@@ -652,9 +727,9 @@ export function isRxRunning(): boolean {
 }
 
 async function resumeCamera(): Promise<void> {
-  if (!running) return;
+  if (!running || cameraPending || stream) return;
   showBanner("dr-error", null);
-  const ok = await attachCamera();
+  const ok = await openPreferredCamera();
   if (ok) {
     suspended = false;
     wake.refresh();
@@ -666,8 +741,11 @@ async function resumeCamera(): Promise<void> {
 function onVisibility(): void {
   if (!running) return;
   if (document.hidden) {
+    if (statsTimer === null) {
+      stopRx(false);
+      return;
+    }
     suspended = true;
-    captureGen++;
     releaseCamera();
     for (let i = 0; i < busy.length; i++) busy[i] = false;
     renderControls();
@@ -790,6 +868,7 @@ function download(name: string, data: Blob): void {
 }
 
 export function refreshRxText(): void {
+  void cameraPicker?.refresh();
   renderLive();
   renderStats();
   renderVideoStats();
@@ -809,6 +888,14 @@ export async function mountRx(): Promise<void> {
   if (!mounted) {
     mounted = true;
     document.addEventListener("visibilitychange", onVisibility);
+    const select = el<HTMLSelectElement>("dr-camera-select");
+    if (select) cameraPicker = bindCameraPicker(select, {
+      current: () => stream ? cameraChoice : preferredCamera,
+      active: () => trackDeviceId(stream),
+      automatic: () => t("net.cameraDefault"),
+      unnamed: (i) => `${t("net.camera")} ${i}`,
+      choose: chooseCamera,
+    });
   }
   renderControls();
   renderLive();
@@ -817,6 +904,8 @@ export async function mountRx(): Promise<void> {
 
 export function unmountRx(): void {
   stopRx();
+  cameraPicker?.dispose();
+  cameraPicker = null;
   mounted = false;
   document.removeEventListener("visibilitychange", onVisibility);
   endOptSession();

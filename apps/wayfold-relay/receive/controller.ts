@@ -8,6 +8,7 @@ import { beginOptSession, endOptSession, ensureOptHud, removeOptHud, renderOptHu
 import { formatKBps } from "../shared/throughput.ts";
 import { fnv1a, parseFrame, type FrameHeader } from "../shared/protocol.ts";
 import { t, onLangChange } from "../shared/i18n.ts";
+import { availableVideoInput, bindCameraPicker, openVideoInput, trackDeviceId, type CameraPicker } from "../shared/cameras.ts";
 import {
   applyQrFocusConstraints,
   describeExposure,
@@ -18,7 +19,9 @@ import {
   type QrTrackCapabilities,
 } from "./camera.ts";
 import { readVideoRegion } from "./frame-grab.ts";
-import { captureColor, colorSearchRect, lockProfileSelect, lockedProfile, noteLocatedGeometry, setColorHint, unlockProfileSelect } from "../color/live.ts";
+import { captureColor, colorSearchRect, noteLocatedGeometry } from "../color/live.ts";
+import { colorPixelRatio } from "../color/direct.ts";
+import type { OpticalProfileId } from "../color/profile.ts";
 import type { Raster } from "../color/composite.ts";
 import { noteDecodedGeometry, noteOpticsFrame } from "./optics-metrics.ts";
 import { workerPlanFields } from "./worker-plan.ts";
@@ -38,6 +41,10 @@ function el<T extends HTMLElement>(id: string): T {
 const CAMERA_GRANTED_KEY = "ot-camera-granted";
 
 let stream: MediaStream | null = null;
+let cameraPicker: CameraPicker | null = null;
+let preferredCamera = "";
+let cameraChoice = "";
+let cameraPending = false;
 let decoder: LTDecoder | null = null;
 let activeHeader: FrameHeader | null = null;
 let startTs = 0;
@@ -62,6 +69,7 @@ let lastEtaLabel = "";
 let etaEmaSec = 0;
 const rejectedLargeSessions = new Set<string>();
 const grab = document.createElement("canvas");
+const colorProbe = document.createElement("canvas");
 let focusTimer: number | null = null;
 let focusBusy = false;
 let focusQueued: { point: FocusPoint; pref: FocusModePref; kind: "startup" | "tap" } | null = null;
@@ -69,7 +77,9 @@ let lastFocusPoint: FocusPoint = { x: 0.5, y: 0.5 };
 let focusSupported: boolean | null = null;
 const roi = new RoiSession();
 let grabGen = 0;
-const slotGrab: { gen: number; ox: number; oy: number; color?: boolean }[] = [];
+const slotGrab: { gen: number; ox: number; oy: number; color?: boolean; profile?: OpticalProfileId }[] = [];
+let rxProfile: OpticalProfileId | null = null;
+let colorProbePhase = 0;
 let colorRect: { x: number; y: number; w: number; h: number } | null = null;
 let colorMisses = 0;
 let colorCaptures = 0;
@@ -328,11 +338,7 @@ function updateXferState(): void {
   if (bgPaused && paused && running) state.textContent = t("receive.backgroundResume");
   else if (paused && running) state.textContent = t("xfer.paused");
   else if (decoder && running) state.textContent = t("xfer.receiving");
-  else if (running) {
-    const profile = lockedProfile("cfg-color-rx");
-    const base = t("receive.searchingShort");
-    state.textContent = profile === "mono" ? base : `${base} · ${t(`color.${profile}`)}`;
-  }
+  else if (running) state.textContent = t("receive.searchingShort");
   else state.textContent = "";
   if (progressEl && running && !done) progressEl.hidden = false;
   progressEl?.classList.toggle("is-searching", !!(running && !decoder && !done));
@@ -353,6 +359,8 @@ function markCameraGranted(): void {
 }
 
 function releaseCameraTracksOnly(): void {
+  captureGen++;
+  cameraPending = false;
   stopQrAutofocus();
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
@@ -481,34 +489,85 @@ function onPreviewPointer(ev: PointerEvent): void {
   void applyQrFocus(point, "single-shot", "tap");
 }
 
-async function acquireCameraStream(captureWidth: number, captureFps: number): Promise<MediaStream> {
-  if (isStreamLive() && stream) return stream;
-
-  const video: MediaTrackConstraints = {
-    facingMode: { ideal: "environment" },
+async function attachReceiveCamera(deviceId: string, gen: number): Promise<boolean> {
+  const captureWidth = Number(el<HTMLSelectElement>("cfg-width").value);
+  const captureFps = Number(el<HTMLSelectElement>("cfg-capfps").value);
+  const fallback = { facingMode: { ideal: "environment" } };
+  const constraints = {
+    ...fallback,
     width: { ideal: captureWidth },
     height: { ideal: Math.round((captureWidth * 3) / 4) },
     frameRate: { ideal: captureFps },
+    focusMode: { ideal: "continuous" },
   };
-  // Chrome/Android: ask for continuous AF up front when the device supports it.
-  Object.assign(video, { focusMode: { ideal: "continuous" } });
+  const next = await openVideoInput(deviceId, constraints, fallback);
+  if (!running || gen !== captureGen) {
+    next.getTracks().forEach((track) => track.stop());
+    return false;
+  }
+  stream = next;
+  cameraChoice = deviceId;
+  markCameraGranted();
+  const video = el<HTMLVideoElement>("video");
+  video.srcObject = next;
+  void video.play().catch(() => undefined);
+  next.getVideoTracks()[0]?.addEventListener("ended", () => {
+    if (stream !== next) return;
+    releaseCameraTracksOnly();
+    paused = true;
+    syncPauseButtons();
+    updateXferState();
+    void cameraPicker?.refresh();
+  }, { once: true });
+  roi.reset();
+  colorRect = null;
+  if (getOptFlags().perf) optTrace.negotiatedFps = next.getVideoTracks()[0]?.getSettings().frameRate ?? 0;
+  void cameraPicker?.refresh();
+  return true;
+}
 
-  const preferred: MediaStreamConstraints = { audio: false, video };
+function showCameraError(error: unknown): void {
+  const msg = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
+  showRecvError(/NotAllowedError|Permission denied|PermissionDismissed/i.test(msg)
+    ? t("receive.deniedHelp") : t("receive.cameraError", { msg }), true);
+}
+
+async function chooseReceiveCamera(id: string): Promise<void> {
+  if (cameraPending) return;
+  if (!running || !isStreamLive()) {
+    preferredCamera = id;
+    return;
+  }
+  const previous = trackDeviceId(stream);
+  const previousChoice = cameraChoice;
+  releaseCameraTracksOnly();
+  const gen = captureGen;
+  cameraPending = true;
   try {
-    const next = await navigator.mediaDevices.getUserMedia(preferred);
-    markCameraGranted();
-    return next;
-  } catch (preferredErr) {
-    // Fallback minimo: evita OverconstrainedError su desktop / webcam frontale.
-    try {
-      const next = await navigator.mediaDevices.getUserMedia({
-        audio: false,
-        video: { facingMode: { ideal: "environment" } },
-      });
-      markCameraGranted();
-      return next;
-    } catch {
-      throw preferredErr;
+    if (!await attachReceiveCamera(id, gen)) return;
+    preferredCamera = id;
+    showRecvError(null);
+  } catch (error) {
+    if (gen !== captureGen) return;
+    if (previous) {
+      try {
+        if (await attachReceiveCamera(previous, gen)) cameraChoice = previousChoice;
+      } catch {
+        // The previous device may have been disconnected as well.
+      }
+    }
+    if (gen !== captureGen) return;
+    showCameraError(error);
+    if (!stream) paused = true;
+  } finally {
+    if (gen === captureGen) {
+      cameraPending = false;
+      syncPauseButtons();
+      updateXferState();
+      if (stream) {
+        startQrAutofocus();
+        scheduleFrame(gen);
+      }
     }
   }
 }
@@ -548,7 +607,6 @@ function setReceiveWaitVisible(visible: boolean): void {
 }
 
 function cleanupResources(): void {
-  captureGen++;
   running = false;
   paused = false;
   bgPaused = false;
@@ -566,11 +624,13 @@ function cleanupResources(): void {
   if (cameraPanel) cameraPanel.hidden = true;
   if (cancelBtn) cancelBtn.hidden = true;
   removeOptHud(cameraPanel);
-  unlockProfileSelect("cfg-color-rx");
+  rxProfile = null;
+  colorProbePhase = 0;
   colorRect = null;
   colorCaptures = 0;
   colorSeen = 0;
   colorForceFull = false;
+  void cameraPicker?.refresh();
   void refreshPermHint();
 }
 
@@ -666,14 +726,14 @@ async function start(): Promise<void> {
   bgPaused = false;
   showRecvError(null, false);
   el("result")?.replaceChildren();
-  lockProfileSelect("cfg-color-rx");
+  rxProfile = null;
+  colorProbePhase = 0;
   colorRect = null;
   colorMisses = 0;
   colorCaptures = 0;
   colorSeen = 0;
   colorForceFull = false;
   colorPhase = 0;
-  const captureWidth = Number(el<HTMLSelectElement>("cfg-width").value);
   const captureFps = Number(el<HTMLSelectElement>("cfg-capfps").value);
   const workerCount = Number(el<HTMLSelectElement>("cfg-workers").value);
   beginOptSession(captureFps);
@@ -684,36 +744,26 @@ async function start(): Promise<void> {
   setReceiveWaitVisible(false);
   if (resetBtn) resetBtn.hidden = true;
   cancelBtn.hidden = false;
-  syncPauseButtons();
   cameraPanel.hidden = false;
   running = true;
+  syncPauseButtons();
   void refreshPermHint();
   const startAttempt = ++captureGen;
+  cameraPending = true;
   try {
-    stream = await acquireCameraStream(captureWidth, captureFps);
+    const camera = await availableVideoInput(preferredCamera);
+    if (startAttempt !== captureGen || !await attachReceiveCamera(camera, startAttempt)) return;
   } catch (err) {
+    if (startAttempt !== captureGen) return;
     cleanupResources();
-    const msg = err instanceof Error ? err.message : String(err);
-    const denied = /NotAllowedError|Permission denied|PermissionDismissed/i.test(msg);
-    showRecvError(denied ? t("receive.deniedHelp") : t("receive.cameraError", { msg }), true);
+    showCameraError(err);
     startBtn.hidden = false;
     settings.hidden = true;
     setReceiveWaitVisible(true);
     return;
   }
-  if (!running || startAttempt !== captureGen) {
-    cleanupResources();
-    return;
-  }
-  video.srcObject = stream;
-  await video.play().catch(() => undefined);
+  cameraPending = false;
   if (getOptFlags().perf) {
-    try {
-      const settings = stream.getVideoTracks()[0]?.getSettings?.() ?? {};
-      optTrace.negotiatedFps = Number(settings.frameRate) || 0;
-    } catch {
-      optTrace.negotiatedFps = 0;
-    }
     ensureOptHud(el("camera-panel"));
   }
   startQrAutofocus();
@@ -765,7 +815,7 @@ async function start(): Promise<void> {
         const jobMs = typeof startedAt === "number" && typeof doneAt === "number" ? doneAt - startedAt : null;
         optTrace.noteColorDecoded(symbols.length, jobMs);
       }
-      for (const symbol of symbols) onDecoded(symbol);
+      for (const symbol of symbols) onDecoded(symbol, grab?.profile);
     };
     w.onerror = (event) => {
       const grab = slotGrab[slot];
@@ -777,7 +827,6 @@ async function start(): Promise<void> {
   }
   syncOptWorkers();
 
-  captureGen++;
   scheduleFrame(captureGen);
   statsTimer = window.setInterval(updateStats, STATS_TICK_MS);
   void (navigator as Navigator & { wakeLock?: { request(t: "screen"): Promise<unknown> } })
@@ -821,7 +870,7 @@ function postGrab(slot: number, video: HTMLVideoElement, job: GrabJob, gen: numb
   const postedAt = wallNow();
   noteOpticsFrame(img.data, job.rect.w, job.rect.h, job.full ? job.boxes[0] : undefined);
   busy[slot] = true;
-  slotGrab[slot] = { gen, ox: job.rect.x, oy: job.rect.y };
+  slotGrab[slot] = { gen, ox: job.rect.x, oy: job.rect.y, profile: "mono" };
   const fps = optTrace.observedFps() || optTrace.negotiatedFps || optTrace.configuredFps || 30;
   const plan = workerPlanFields(fps, job.full ? expected : Math.max(1, job.boxes.length), jobLocalRects(job));
   workers[slot]!.postMessage(
@@ -834,23 +883,24 @@ function postColorBatch(
   slot: number,
   images: Raster[],
   gen: number,
+  profile: OpticalProfileId,
 ): void {
   const first = images[0];
   if (!first) return;
   const extras = images.slice(1).map((img) => ({ buf: img.data.buffer, w: img.width, h: img.height }));
   const transfers: Transferable[] = [first.data.buffer, ...extras.map((extra) => extra.buf)];
   busy[slot] = true;
-  slotGrab[slot] = { gen, ox: 0, oy: 0, color: true };
+  slotGrab[slot] = { gen, ox: 0, oy: 0, color: true, profile };
   workers[slot]!.postMessage(
     { id: gen, buf: first.data.buffer, w: first.width, h: first.height, extras, color: true, postedAt: wallNow() },
     transfers,
   );
 }
 
-function postColorImages(free: number[], images: Raster[], gen: number): void {
+function postColorImages(free: number[], images: Raster[], gen: number, profile: OpticalProfileId): void {
   if (!free.length || !images.length) return;
   if (images.length <= free.length) {
-    for (let i = 0; i < images.length; i++) postColorBatch(free[i]!, [images[i]!], gen);
+    for (let i = 0; i < images.length; i++) postColorBatch(free[i]!, [images[i]!], gen, profile);
     return;
   }
   const base = Math.floor(images.length / free.length);
@@ -861,12 +911,28 @@ function postColorImages(free: number[], images: Raster[], gen: number): void {
     if (extra > 0) extra--;
     const slice = images.slice(cursor, cursor + count);
     cursor += count;
-    if (slice.length) postColorBatch(free[i]!, slice, gen);
+    if (slice.length) postColorBatch(free[i]!, slice, gen, profile);
   }
 }
 
-function captureColorFrame(video: HTMLVideoElement): void {
-  const profile = lockedProfile("cfg-color-rx");
+function frameIsColored(video: HTMLVideoElement): boolean {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  if (!vw || !vh) return false;
+  const w = 48;
+  const h = 48;
+  if (colorProbe.width !== w || colorProbe.height !== h) {
+    colorProbe.width = w;
+    colorProbe.height = h;
+  }
+  const ctx = colorProbe.getContext("2d", { willReadFrequently: true });
+  if (!ctx) return false;
+  ctx.drawImage(video, 0, 0, w, h);
+  const sample = ctx.getImageData(0, 0, w, h);
+  return colorPixelRatio(sample.data, w, h) >= 0.08;
+}
+
+function captureColorFrame(video: HTMLVideoElement, profile: OpticalProfileId): void {
   const vw0 = video.videoWidth;
   const vh0 = video.videoHeight;
   if (!vw0 || !vh0) return;
@@ -885,20 +951,15 @@ function captureColorFrame(video: HTMLVideoElement): void {
   const captured = captureColor(img, profile, free.length, "budget", colorPhase, busy.length);
   colorPhase = captured.plan.nextPhase;
   const gen = ++grabGen;
-  if (captured.readable.length) postColorImages(free, captured.readable, gen);
+  if (captured.readable.length) postColorImages(free, captured.readable, gen, profile);
   if (!captured.found.length) {
     colorMisses++;
     if (colorMisses >= 2) colorRect = null;
-    setColorHint(
-      "color-hint-rx",
-      captured.monoLike ? t("color.mismatchMono") : null,
-    );
     optTrace.noteCapture(gen);
     syncOptWorkers();
     return;
   }
   colorMisses = 0;
-  setColorHint("color-hint-rx", null);
   const geo = noteLocatedGeometry(colorSeen, captured.geometry.length);
   colorSeen = geo.seen;
   if (geo.forceFull) colorForceFull = true;
@@ -914,7 +975,7 @@ function captureColorFrame(video: HTMLVideoElement): void {
   for (const batch of captured.plan.batches) for (const item of batch) pixels += item.payload.width * item.payload.height;
   optTrace.noteGrab(captured.readable.length || captured.plan.batches.length, pixels, !colorRect);
   if (!captured.readable.length) {
-    captured.plan.batches.forEach((batch, i) => postColorBatch(free[i]!, batch.map((item) => item.payload), gen));
+    captured.plan.batches.forEach((batch, i) => postColorBatch(free[i]!, batch.map((item) => item.payload), gen, profile));
   }
   syncOptWorkers();
   optTrace.noteCapture(gen);
@@ -924,8 +985,9 @@ function captureFrame(): void {
   if (paused) return;
   const video = el<HTMLVideoElement>("video");
   if (!video) return;
-  if (lockedProfile("cfg-color-rx") !== "mono") {
-    captureColorFrame(video);
+  const profile = rxProfile ?? (frameIsColored(video) ? (colorProbePhase++ % 2 === 0 ? "color2" : "rgb3") : "mono");
+  if (profile !== "mono") {
+    captureColorFrame(video, profile);
     return;
   }
   const vw = video.videoWidth;
@@ -949,10 +1011,14 @@ function captureFrame(): void {
   optTrace.noteCapture(gen);
 }
 
-function onDecoded(bytes: Uint8Array): void {
+function onDecoded(bytes: Uint8Array, profileHint?: OpticalProfileId): void {
   decodeTimes.push(performance.now());
   const parsed = timed("parse", () => parseFrame(bytes));
   if (!parsed || done || !running) return;
+  if (profileHint) {
+    if (!rxProfile) rxProfile = profileHint;
+    else if (profileHint !== rxProfile) return;
+  }
   const { header, block } = parsed;
 
   if (activeHeader?.sessionId === header.sessionId && !headersCompatible(activeHeader, header)) {
@@ -1049,6 +1115,7 @@ async function finish(payload: Uint8Array, seconds: number, header: FrameHeader)
   download.download = unpacked.filename;
   download.textContent = t("receive.save", { name: unpacked.filename });
   result.append(heading, meta, download);
+  download.click();
   if (PREVIEW_MIME_TYPES.has(unpacked.mime)) {
     const image = document.createElement("img");
     image.className = "received";
@@ -1101,6 +1168,10 @@ function updateStats(): void {
 function onVisibility(): void {
   if (document.hidden) {
     if (running && !done) {
+      if (!workers.length) {
+        resetUi();
+        return;
+      }
       // Non abortire: su mobile ogni ritorno forzava Reset → nuovo dialogo permesso.
       bgPaused = true;
       paused = true;
@@ -1120,6 +1191,10 @@ function onVisibility(): void {
 function onPageHide(ev: PageTransitionEvent): void {
   if (ev.persisted) {
     if (running && !done) {
+      if (!workers.length) {
+        resetUi();
+        return;
+      }
       bgPaused = true;
       paused = true;
       releaseCameraTracksOnly();
@@ -1139,26 +1214,25 @@ function onPauseClick(): void {
 }
 
 async function onResumeClick(): Promise<void> {
-  if (!running || done || !paused) return;
+  if (!running || done || !paused || cameraPending) return;
+  let reopened = false;
   if (!isStreamLive()) {
-    const captureWidth = Number(el<HTMLSelectElement>("cfg-width").value);
-    const captureFps = Number(el<HTMLSelectElement>("cfg-capfps").value);
-    const video = el<HTMLVideoElement>("video");
+    const gen = ++captureGen;
+    cameraPending = true;
     try {
-      stream = await acquireCameraStream(captureWidth, captureFps);
-      if (video) {
-        video.srcObject = stream;
-        await video.play().catch(() => undefined);
-      }
+      const camera = await availableVideoInput(preferredCamera);
+      if (gen !== captureGen || !await attachReceiveCamera(camera, gen)) return;
+      reopened = true;
       if (decoder) {
         void applyQrFocus(lastFocusPoint, "continuous");
       } else {
         startQrAutofocus();
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      showRecvError(t("receive.cameraError", { msg }), true);
+      if (gen === captureGen) showCameraError(err);
       return;
+    } finally {
+      if (gen === captureGen) cameraPending = false;
     }
   }
   bgPaused = false;
@@ -1170,7 +1244,8 @@ async function onResumeClick(): Promise<void> {
   refreshReceiveStats();
   updateXferState();
   // Il loop resta attivo durante la pausa; forza un tick subito per riprendere.
-  if (!done && running) captureFrame();
+  if (reopened) scheduleFrame(captureGen);
+  else if (!done && running) captureFrame();
 }
 
 function onStartClick(): void {
@@ -1186,6 +1261,13 @@ function onResetClick(): void {
 let langWired = false;
 
 export function mountReceive(): void {
+  cameraPicker ??= bindCameraPicker(el<HTMLSelectElement>("receive-camera-select"), {
+    current: () => stream ? cameraChoice : preferredCamera,
+    active: () => trackDeviceId(stream),
+    automatic: () => t("net.cameraDefault"),
+    unnamed: (i) => `${t("net.camera")} ${i}`,
+    choose: chooseReceiveCamera,
+  });
   el<HTMLButtonElement>("start")?.addEventListener("click", onStartClick);
   el<HTMLButtonElement>("pause")?.addEventListener("click", onPauseClick);
   el<HTMLButtonElement>("resume")?.addEventListener("click", onResumeClick);
@@ -1202,6 +1284,7 @@ export function mountReceive(): void {
         if (meta) meta.textContent = t("receive.statsShort", finishMeta);
       }
       updateXferState();
+      void cameraPicker?.refresh();
       void refreshPermHint();
     });
   }
@@ -1210,6 +1293,8 @@ export function mountReceive(): void {
 }
 
 export function unmountReceive(): void {
+  cameraPicker?.dispose();
+  cameraPicker = null;
   el<HTMLButtonElement>("start")?.removeEventListener("click", onStartClick);
   el<HTMLButtonElement>("pause")?.removeEventListener("click", onPauseClick);
   el<HTMLButtonElement>("resume")?.removeEventListener("click", onResumeClick);

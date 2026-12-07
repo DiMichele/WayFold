@@ -14,6 +14,8 @@ export interface QueueItem {
   addedAt: number;
   /** Laboratory marker this file replaces when a newer position arrives. */
   cotUid?: string;
+  /** NFFI track this file replaces when a newer position arrives. */
+  nffiUid?: string;
 }
 
 export interface InboxItem extends InboxMeta {

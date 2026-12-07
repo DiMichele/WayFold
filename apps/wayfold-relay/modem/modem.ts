@@ -1,3 +1,4 @@
+import { availableVideoInput, connectedVideoInputs, openVideoInput, trackDeviceId, watchVideoInputs } from "../shared/cameras.ts";
 import { t } from "../shared/i18n.ts";
 import { QR_MARGIN, frameBytesForGrid, rasterizeQr, symbolsFromWorker, type EccLevel } from "../shared/optical.ts";
 import { TxPaintClock } from "../shared/tx-paint.ts";
@@ -61,6 +62,7 @@ export interface ModemOptions {
   product?: boolean;
   onUpdate?: (snapshot: ModemSnapshot) => void;
   onError?: (kind: ModemErrorKind | null, detail: string) => void;
+  onCameraChange?: () => void;
   /** Replaces the lab's Italian placeholder on the idle canvas. */
   idleText?: () => string;
 }
@@ -217,6 +219,8 @@ export class Modem {
 
   // receive
   private stream: MediaStream | null = null;
+  private cameraChoice = "";
+  private cameraPending = false;
   /** 0, 90, 180 or 270. The preview and the QR reader use the same angle. */
   private turn = readTurn();
   private captureGen = 0;
@@ -269,6 +273,44 @@ export class Modem {
 
   get current(): Readonly<ModemSettings> {
     return this.settings;
+  }
+
+  /** The camera that is actually streaming, when the link is up. */
+  activeCamera(): string {
+    return trackDeviceId(this.stream);
+  }
+
+  get cameraSelection(): string {
+    return this.stream ? this.cameraChoice : this.settings.camera;
+  }
+
+  /** Swap only the optical receiver, keeping the transmit loop and link alive. */
+  async selectCamera(id: string): Promise<boolean> {
+    if (!this.running) {
+      this.configure({ camera: id });
+      return true;
+    }
+    if (this.cameraPending) return false;
+    if (this.stream && id === this.cameraChoice) return true;
+    const previous = this.activeCamera();
+    const previousChoice = this.cameraChoice;
+    this.detachCamera();
+    const gen = this.captureGen;
+    this.cameraPending = true;
+    this.error(null);
+    try {
+      if (await this.attachCamera(id, gen)) {
+        this.settings.camera = id;
+        this.save();
+        return true;
+      }
+      if (previous && gen === this.captureGen && await this.attachCamera(previous, gen, false)) {
+        this.cameraChoice = previousChoice;
+      }
+      return false;
+    } finally {
+      if (gen === this.captureGen) this.cameraPending = false;
+    }
   }
 
   /** Changes settings from the host screen; a running link restarts with them. */
@@ -339,18 +381,26 @@ export class Modem {
     if (this.opts.videoSource) {
       sel("camera").replaceChildren(option("", "canvas dell'altro modem"));
       sel("camera").disabled = true;
-    } else void this.listCameras();
+    } else if (!this.opts.product) void this.listCameras();
   }
+
+  private cameraWatch: (() => void) | null = null;
+  private cameraListGen = 0;
 
   private async listCameras(): Promise<void> {
     const sel = this.r.camera as HTMLSelectElement;
+    this.cameraWatch ??= watchVideoInputs(() => void this.listCameras());
+    const gen = ++this.cameraListGen;
     try {
-      const devices = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+      const devices = await connectedVideoInputs();
+      if (gen !== this.cameraListGen) return;
+      const chosen = this.cameraSelection;
       sel.replaceChildren(
         option("", "predefinita"),
         ...devices.map((d, i) => option(d.deviceId, d.label || `Webcam ${i + 1}`)),
       );
-      sel.value = devices.some((d) => d.deviceId === this.settings.camera) ? this.settings.camera : "";
+      const connected = devices.some((d) => d.deviceId === chosen);
+      sel.value = connected ? chosen : "";
     } catch {
       /* no devices API */
     }
@@ -361,7 +411,6 @@ export class Modem {
       const s = this.settings;
       s.mode = (this.r.mode as HTMLSelectElement).value as ModemMode;
       s.ws = (this.r.ws as HTMLInputElement).value.trim();
-      s.camera = (this.r.camera as HTMLSelectElement).value;
       s.grid = Number((this.r.grid as HTMLSelectElement).value);
       s.mtu = Number((this.r.mtu as HTMLSelectElement).value);
       s.fps = Number((this.r.fps as HTMLSelectElement).value);
@@ -370,7 +419,9 @@ export class Modem {
       this.renderSide();
       if (this.running) void this.restart();
     };
-    for (const k of ["mode", "camera", "grid", "mtu", "fps", "ecc"]) this.r[k]!.addEventListener("change", onChange);
+    for (const k of ["mode", "grid", "mtu", "fps", "ecc"]) this.r[k]!.addEventListener("change", onChange);
+    this.r.camera!.addEventListener("change", () => void this.selectCamera((this.r.camera as HTMLSelectElement).value)
+      .then(() => this.listCameras()));
     this.r.ws!.addEventListener("change", onChange);
     this.r.start!.addEventListener("click", () => void this.start());
     this.r.stop!.addEventListener("click", () => this.stop());
@@ -508,14 +559,14 @@ export class Modem {
     this.raf = requestAnimationFrame(this.frame);
     void this.acquireWake();
     this.renderSide();
-    const ok = await this.attachCamera();
+    const gen = ++this.captureGen;
+    this.cameraPending = true;
+    const camera = this.opts.videoSource ? "" : await availableVideoInput(this.settings.camera);
+    if (gen !== this.captureGen) return;
+    const ok = await this.attachCamera(camera, gen);
+    if (gen !== this.captureGen) return;
+    this.cameraPending = false;
     if (this.running && getOptFlags().perf) {
-      try {
-        const settings = this.stream?.getVideoTracks()[0]?.getSettings?.() ?? {};
-        optTrace.negotiatedFps = Number(settings.frameRate) || 0;
-      } catch {
-        optTrace.negotiatedFps = 0;
-      }
       ensureOptHud(this.root);
     }
     if (this.running && !ok) this.stop();
@@ -528,15 +579,7 @@ export class Modem {
     window.clearInterval(this.statsTimer);
     window.clearTimeout(this.reconnectTimer);
     window.clearInterval(this.linkTimer);
-    this.captureGen++;
-    this.stream?.getTracks().forEach((t) => t.stop());
-    this.stream = null;
-    const preview = this.r.video as HTMLVideoElement;
-    preview.srcObject = null;
-    preview.style.transform = "";
-    preview.style.width = "";
-    preview.style.height = "";
-    if (this.r.turn) this.r.turn.hidden = true;
+    this.detachCamera();
     this.qrWorker?.terminate();
     this.qrWorker = null;
     for (const w of this.workers) w.terminate();
@@ -875,23 +918,35 @@ export class Modem {
     optTrace.setWorkers(0, this.workers.length);
   }
 
-  private async attachCamera(): Promise<boolean> {
-    const gen = ++this.captureGen;
+  private detachCamera(): void {
+    this.captureGen++;
+    this.cameraPending = false;
+    this.stream?.getTracks().forEach((track) => track.stop());
+    this.stream = null;
+    const preview = this.r.video as HTMLVideoElement;
+    preview.srcObject = null;
+    preview.style.transform = "";
+    preview.style.width = "";
+    preview.style.height = "";
+    if (this.r.turn) this.r.turn.hidden = true;
+  }
+
+  private async attachCamera(deviceId: string, gen: number, reportError = true): Promise<boolean> {
     let stream: MediaStream;
     try {
       if (this.opts.videoSource) stream = this.opts.videoSource();
       else {
         const phone = window.matchMedia("(hover: none) and (pointer: coarse)").matches;
-        const video: MediaTrackConstraints = {
+        const fallback: MediaTrackConstraints = phone ? { facingMode: { ideal: "environment" } } : {};
+        stream = await openVideoInput(deviceId, {
+          ...fallback,
           width: { ideal: 1920 },
           height: { ideal: 1080 },
           frameRate: { ideal: 30 },
-        };
-        if (this.settings.camera) video.deviceId = { exact: this.settings.camera };
-        else if (phone) video.facingMode = { ideal: "environment" };
-        stream = await navigator.mediaDevices.getUserMedia({ audio: false, video });
+        }, fallback);
       }
     } catch (e) {
+      if (!reportError || gen !== this.captureGen) return false;
       const msg = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
       const kind: ModemErrorKind = /NotAllowed/i.test(msg)
         ? "camera-denied"
@@ -916,6 +971,19 @@ export class Modem {
       return false;
     }
     this.stream = stream;
+    this.cameraChoice = deviceId;
+    if (!this.opts.videoSource) {
+      stream.getVideoTracks()[0]?.addEventListener("ended", () => {
+        if (this.stream !== stream) return;
+        this.detachCamera();
+        this.error("Webcam non disponibile.", "camera-missing");
+        this.opts.onCameraChange?.();
+        if (!this.opts.product) void this.listCameras();
+      }, { once: true });
+    }
+    this.roi.reset();
+    this.colorRect = null;
+    if (getOptFlags().perf) optTrace.negotiatedFps = stream.getVideoTracks()[0]?.getSettings().frameRate ?? 0;
     const video = this.r.video as HTMLVideoElement;
     video.srcObject = stream;
     this.r.turn!.hidden = false;
@@ -923,7 +991,8 @@ export class Modem {
     this.applyTurn(video);
     void video.play().catch(() => undefined);
     void this.applyFocus({ x: 0.5, y: 0.5 }, "startup");
-    if (!this.opts.videoSource) void this.listCameras();
+    if (!this.opts.videoSource && !this.opts.product) void this.listCameras();
+    this.opts.onCameraChange?.();
     this.scheduleCapture(gen);
     return true;
   }
@@ -999,7 +1068,7 @@ export class Modem {
     if (!captured.found.length) {
       this.colorMisses++;
       if (this.colorMisses >= 2) this.colorRect = null;
-      setColorHint("color-hint-net", captured.monoLike ? "Il mittente sembra in Mono. Nessun cambio automatico." : null);
+      setColorHint("color-hint-net", captured.monoLike ? "Il mittente sembra in Classic. Nessun cambio automatico." : null);
       optTrace.noteCapture(gen);
       return;
     }

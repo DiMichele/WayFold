@@ -1,4 +1,4 @@
-import { takPanelHtml } from "../tak/panel.ts";
+import { nffiPanelHtml, takPanelHtml } from "../tak/panel.ts";
 
 // Injected like the Diode view, so the three HTML shells share one copy.
 const VIEW = `
@@ -15,21 +15,26 @@ const VIEW = `
       </div>
     </div>
 
+    <div class="xfer-actions diode-transport net-transport">
+      <button type="button" id="net-start" class="btn-primary" data-i18n="net.start">Start link</button>
+      <button type="button" id="net-fullscreen" class="btn-secondary" data-i18n="net.fullscreen" hidden>Full-screen QR</button>
+      <button type="button" id="net-stop" class="btn-ghost btn-icon-text btn-stop" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+        <span data-i18n="net.stop">Stop</span>
+      </button>
+      <div class="diode-screen-group camera-choice">
+        <span class="layout-label" id="net-camera-label" data-i18n="net.camera">Camera</span>
+        <select id="net-camera" class="net-camera" data-camera-picker aria-labelledby="net-camera-label"></select>
+      </div>
+    </div>
+
     <div class="banner banner--error" id="net-error" hidden role="alert"></div>
 
     <div class="net-status card-inner" id="net-status">
-      <div class="net-status-head">
-        <span class="net-dot" id="net-dot" aria-hidden="true"></span>
-        <strong class="net-state" id="net-state" role="status"></strong>
-        <div class="net-transport">
-          <button type="button" id="net-start" class="btn-primary" data-i18n="net.start">Start link</button>
-          <button type="button" id="net-fullscreen" class="btn-secondary" data-i18n="net.fullscreen" hidden>Full-screen QR</button>
-          <button type="button" id="net-stop" class="btn-secondary btn-icon-text" hidden>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6h12v12H6z"/></svg>
-            <span data-i18n="net.stop">Stop</span>
-          </button>
+        <div class="net-status-head">
+          <span class="net-dot" id="net-dot" aria-hidden="true"></span>
+          <strong class="net-state" id="net-state" role="status"></strong>
         </div>
-      </div>
       <p class="net-hint" id="net-hint"></p>
       <div class="net-code" id="net-code" hidden>
         <span data-i18n="net.code">Verification code</span>
@@ -37,15 +42,6 @@ const VIEW = `
       </div>
       <div class="xfer-actions net-actions" id="net-actions"></div>
     </div>
-
-    <section class="net-browse card-inner" id="net-browse" hidden>
-      <h2 data-i18n="net.browse.title">Browse from this PC</h2>
-      <p data-i18n="net.browse.hint"></p>
-      <div class="xfer-actions">
-        <button type="button" class="btn-primary" id="net-open-browse" data-i18n="net.browse.open">Open browsing</button>
-      </div>
-      <p class="net-small" data-i18n="net.browse.note"></p>
-    </section>
 
     <div class="diode-payload">
       <h2 data-i18n="diode.pay.label">What to send</h2>
@@ -60,7 +56,13 @@ const VIEW = `
           <span data-i18n="diode.video.title">Video</span>
         </button>
         <button type="button" class="diode-pay-btn" role="tab" data-net-pay="tak" aria-selected="false">
-          <span data-i18n="diode.pay.tak">TAK</span>
+          <span data-i18n="diode.pay.tak">CoT</span>
+        </button>
+        <button type="button" class="diode-pay-btn" role="tab" data-net-pay="nffi" aria-selected="false">
+          <span data-i18n="diode.pay.nffi">NFFI</span>
+        </button>
+        <button type="button" class="diode-pay-btn" role="tab" data-net-pay="web" aria-selected="false">
+          <span data-i18n="net.pay.web">Web</span>
         </button>
       </div>
       <section class="diode-block" data-net-panel="chat">
@@ -83,15 +85,18 @@ const VIEW = `
         <div class="diode-video-row">
           <video id="net-video-preview" class="diode-video-preview" muted playsinline autoplay hidden></video>
           <div class="diode-video-actions">
-            <label class="diode-fps" data-i18n-title="diode.video.fpsTip">
+            <div class="diode-fps" data-i18n-title="diode.video.fpsTip">
               <select id="net-video-fps" data-i18n-aria="diode.video.fps">
                 <option value="1">1</option>
                 <option value="2" selected>2</option>
                 <option value="4">4</option>
                 <option value="8">8</option>
+                <option value="10">10</option>
+                <option value="12">12</option>
+                <option value="15">15</option>
               </select>
               <span class="diode-fps-unit" data-i18n="diode.tx.fpsUnit">fps</span>
-            </label>
+            </div>
             <button type="button" id="net-video-start" class="btn-primary" data-i18n="diode.video.start">Start video</button>
             <button type="button" id="net-video-flip" class="btn-secondary" hidden data-i18n="diode.video.flip">Flip camera</button>
             <button type="button" id="net-video-stop" class="btn-ghost" hidden data-i18n="diode.video.stop">Stop video</button>
@@ -103,6 +108,16 @@ const VIEW = `
         </div>
       </section>
       ${takPanelHtml("net")}
+      ${nffiPanelHtml("net")}
+      <section class="diode-block net-browse" data-net-panel="web" hidden>
+        <p class="layout-hint" id="net-browse-join" data-i18n="net.browse.hint"></p>
+        <p class="layout-hint" id="net-browse-share" data-i18n="net.browse.share" hidden></p>
+        <p class="layout-hint" id="net-browse-wait" data-i18n="net.browse.wait" hidden></p>
+        <div class="xfer-actions">
+          <button type="button" class="btn-primary" id="net-open-browse" data-i18n="net.browse.open">Open browsing</button>
+        </div>
+        <p class="net-small" data-i18n="net.browse.note"></p>
+      </section>
     </div>
 
     <div class="diode-screen-bar net-tools">
@@ -114,34 +129,35 @@ const VIEW = `
           <button type="button" class="segmented-btn" data-net-grid="4" aria-pressed="false">4</button>
         </div>
       </div>
-      <label class="diode-screen-group">
+      <div class="diode-screen-group">
         <span class="layout-label" data-i18n="color.profile">Optical profile</span>
         <select id="net-color">
-          <option value="mono" selected data-i18n="color.mono">Mono</option>
+          <option value="mono" selected data-i18n="color.mono">Classic</option>
           <option value="color2" data-i18n="color.color2">Color 2 (experimental)</option>
           <option value="rgb3" data-i18n="color.rgb3">RGB 3 (experimental)</option>
         </select>
         <span id="net-color-status" class="layout-hint"></span>
-      </label>
+      </div>
       <p id="color-hint-net" class="layout-hint" hidden></p>
-      <label class="diode-screen-group">
+      <div class="diode-screen-group">
         <span class="layout-label" data-i18n="diode.tx.fps" data-i18n-title="diode.tx.fpsTip">Speed</span>
         <span class="diode-fps">
           <select id="net-fps" data-i18n-aria="diode.tx.fps">
-            <option value="8">8</option>
             <option value="10">10</option>
             <option value="15">15</option>
-            <option value="20">20</option>
-            <option value="24">24</option>
+            <option value="20" selected>20</option>
+            <option value="25">25</option>
             <option value="30">30</option>
+            <option value="35">35</option>
+            <option value="40">40</option>
+            <option value="45">45</option>
+            <option value="50">50</option>
+            <option value="55">55</option>
+            <option value="60">60</option>
           </select>
           <span class="diode-fps-unit" data-i18n="diode.tx.fpsUnit">fps</span>
         </span>
-      </label>
-      <label class="diode-screen-group">
-        <span class="layout-label" data-i18n="net.camera">Camera</span>
-        <select id="net-camera" class="net-camera"></select>
-      </label>
+      </div>
     </div>
 
     <div class="net-modem" id="net-modem"></div>

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 144" width="480" height="144">
+<defs>
+  <filter id="g" x="-40%" y="-120%" width="180%" height="340%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="5"/></filter><filter id="h" x="-40%" y="-120%" width="180%" height="340%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="13"/></filter>
+  <linearGradient id="line"><stop stop-color="#9bbd26" stop-opacity="0"/><stop offset=".27" stop-color="#9bbd26" stop-opacity=".64"/><stop offset=".55" stop-color="#f8ffae"/><stop offset=".84" stop-color="#e9fc48" stop-opacity=".68"/><stop offset="1" stop-color="#9bbd26" stop-opacity="0"/></linearGradient>
+  <linearGradient id="flare"><stop stop-color="#9bbd26" stop-opacity="0"/><stop offset=".49" stop-color="#f8ffae"/><stop offset=".69" stop-color="#e9fc48" stop-opacity=".7"/><stop offset="1" stop-color="#9bbd26" stop-opacity="0"/></linearGradient>
+  <linearGradient id="go"><stop stop-color="#9bbd26" stop-opacity="0"/><stop offset=".76" stop-color="#e9fc48"/><stop offset="1" stop-color="#f8ffae"/></linearGradient>
+  <linearGradient id="back" x1="1" x2="0"><stop stop-color="#9bbd26" stop-opacity="0"/><stop offset=".76" stop-color="#e9fc48"/><stop offset="1" stop-color="#f8ffae"/></linearGradient></defs>
+<g fill="none" stroke-linecap="round" stroke-linejoin="round"><g filter="url(#g)" stroke-width="10" opacity=".72"><path d="M57 56H405m-8-8 8 8-8 8" stroke="url(#go)"/><path d="M423 88H75m8-8-8 8 8 8" stroke="url(#back)"/></g>
+   <g stroke-width="2.8"><path d="M57 56H405m-8-8 8 8-8 8" stroke="url(#go)"/><path d="M423 88H75m8-8-8 8 8 8" stroke="url(#back)"/></g></g>
+</svg>

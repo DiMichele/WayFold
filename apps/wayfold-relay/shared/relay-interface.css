@@ -1,0 +1,1294 @@
+/* Relay's product palette. QR canvases retain a neutral, opaque white stage. */
+body[data-mode] {
+  --optic-bg: #050f12;
+  --optic-nav: #070f13;
+  --optic-ink: #f2f6f5;
+  --optic-muted: #a7b9b9;
+  --optic-accent: #dced3e;
+  --optic-beam: #e6fb38;
+  --optic-button: #dcf518;
+  --optic-button-lit: #f3fc46;
+  --optic-button-ink: #112006;
+  --optic-confirm: #93d596;
+  --optic-confirm-ink: #112006;
+  --optic-card-start: #142226;
+  --optic-card-end: #0c171b;
+  --optic-card-line: #35474a;
+  --optic-field-line: var(--optic-card-line);
+  --optic-rule: #56696b;
+  --optic-accent-wash: #2e421c;
+  --optic-field: #101d20;
+  --optic-preview: #070e11;
+  --optic-stage: #f9fbf8;
+  --optic-shadow-ink: #07151b;
+  background: var(--optic-bg);
+  color: var(--optic-ink);
+}
+
+/* Map legacy form and status colors onto the new surfaces without affecting
+   the standalone modem, browser, or the color values encoded in optical frames. */
+body[data-mode]:not(.role-home) {
+  --bg: var(--optic-bg);
+  --bg2: var(--optic-field);
+  --srf: var(--optic-card-end);
+  --srf2: var(--optic-card-start);
+  --ink: var(--optic-ink);
+  --ink2: var(--optic-muted);
+  --mut: var(--optic-muted);
+  --mut2: var(--optic-rule);
+  --line: var(--optic-card-line);
+  --line2: var(--optic-rule);
+  --acc: var(--optic-accent);
+  --acc-soft: var(--optic-accent-wash);
+  --role-acc: var(--optic-accent);
+  --qr-stage: var(--optic-stage);
+  --r-s: .65rem;
+  --r-m: .85rem;
+  --r-l: 1rem;
+  position: relative;
+  isolation: isolate;
+}
+
+body[data-mode] .aurora {
+  display: none;
+}
+
+body[data-mode] .pwa-install.is-visible,
+body[data-mode] .pwa-install-guide.is-visible {
+  background: var(--optic-nav);
+  color: var(--optic-ink);
+  border: 1px solid var(--optic-card-line);
+}
+
+body[data-mode] .pwa-install-icon,
+body[data-mode] .pwa-install-guide-icon {
+  background: #dced3e;
+  object-fit: cover;
+}
+
+body[data-mode] .pwa-install-btn {
+  background: linear-gradient(105deg, var(--optic-button-lit), var(--optic-button));
+  color: #000;
+}
+
+body[data-mode] .pwa-install-guide-eyebrow {
+  color: var(--optic-muted);
+}
+
+.mode-info {
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  padding: 0;
+  border: 1px solid var(--optic-field-line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--optic-nav) 86%, transparent);
+  color: var(--optic-ink);
+  cursor: pointer;
+}
+
+.mode-info svg {
+  width: .95rem;
+  height: .95rem;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.mode-info:hover {
+  border-color: var(--optic-accent);
+  color: var(--optic-accent);
+}
+
+.mode-info:focus-visible {
+  outline: 2px solid var(--optic-accent);
+  outline-offset: 2px;
+}
+
+.optic-card > .mode-info {
+  position: absolute;
+  z-index: 2;
+  top: .7rem;
+  inset-inline-end: .7rem;
+}
+
+.relay-view-heading > .mode-info {
+  flex: 0 0 auto;
+  align-self: center;
+  width: 1.9rem;
+  height: 1.9rem;
+}
+
+.relay-view-heading .mode-info svg {
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.mode-info-dialog {
+  width: min(42rem, calc(100vw - 1.5rem));
+  max-height: min(40rem, calc(100dvh - 1.5rem));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--optic-card-line);
+  border-radius: 1rem;
+  background: linear-gradient(160deg, var(--optic-card-start), var(--optic-card-end));
+  color: var(--optic-ink);
+  box-shadow: 0 1.4rem 3.5rem #02080acc;
+}
+
+.mode-info-dialog::backdrop {
+  background: #02080acc;
+}
+
+.mode-info-panel {
+  display: flex;
+  flex-direction: column;
+  max-height: min(40rem, calc(100dvh - 1.5rem));
+}
+
+.mode-info-head {
+  display: flex;
+  align-items: center;
+  gap: .8rem;
+  padding: 1rem 1rem .8rem 1.2rem;
+  border-bottom: 1px solid var(--optic-card-line);
+}
+
+.mode-info-head h2 {
+  margin: 0;
+  font: 730 clamp(1.15rem, 1rem + .5vw, 1.55rem)/1.15 var(--sans);
+  letter-spacing: -.02em;
+  text-transform: uppercase;
+}
+
+.mode-info-close {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-inline-start: auto;
+  padding: 0;
+  border: 1px solid var(--optic-field-line);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--optic-ink);
+  cursor: pointer;
+}
+
+.mode-info-close svg {
+  width: 1rem;
+  height: 1rem;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+
+.mode-info-close:hover,
+.mode-info-close:focus-visible {
+  border-color: var(--optic-accent);
+  color: var(--optic-accent);
+}
+
+.mode-info-body {
+  overflow: auto;
+  padding: .2rem 1.25rem 1.2rem;
+}
+
+.mode-info-body p {
+  margin: .85rem 0 0;
+  color: var(--optic-muted);
+  font-size: .95rem;
+  line-height: 1.55;
+}
+
+.mode-info-body p:first-child {
+  color: var(--optic-ink);
+}
+
+/* The shared loader stylesheet still paints the old wordmark and coral bars. */
+body[data-mode] #ld {
+  background: var(--optic-bg);
+}
+
+body[data-mode] #ld .brand-name {
+  color: var(--optic-ink);
+  font-weight: 730;
+  letter-spacing: -.03em;
+  text-transform: uppercase;
+}
+
+body[data-mode] #ld .brand-suffix {
+  color: var(--optic-accent);
+  font-weight: 730;
+}
+
+body[data-mode] #ld .ld-seg {
+  background: color-mix(in srgb, var(--optic-ink) 16%, transparent);
+}
+
+body[data-mode] #ld .ld-seg::after {
+  background: var(--optic-accent);
+}
+
+body[data-mode]:not(.role-home)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  block-size: clamp(5rem, 13vw, 15rem);
+  pointer-events: none;
+  background: var(--optic-mesh-art) center bottom / cover no-repeat;
+}
+
+body[data-mode]:not(.role-home) .topbar {
+  grid-template: "brand nav actions" auto / minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: .5rem 1rem;
+  padding: max(.45rem, env(safe-area-inset-top)) max(1rem, 3.2vw) .45rem max(1rem, 5.4vw);
+  background: var(--optic-nav);
+  border-color: var(--optic-beam);
+  box-shadow: 0 1px 9px color-mix(in srgb, var(--optic-beam) 24%, transparent);
+  backdrop-filter: none;
+}
+
+body[data-mode] .brand--side {
+  grid-area: brand;
+}
+
+body[data-mode] .brand--side .brand-name {
+  font: 730 clamp(1.05rem, .9rem + .55vw, 1.75rem)/1 var(--sans);
+  text-transform: uppercase;
+  white-space: nowrap;
+  letter-spacing: -.025em;
+  color: var(--optic-ink);
+}
+
+body[data-mode] .brand--side .brand-suffix {
+  color: var(--optic-accent);
+  font-weight: inherit;
+}
+
+body[data-mode] .brand-tagline {
+  display: none;
+}
+
+body[data-mode] .tb-actions {
+  grid-area: actions;
+  gap: clamp(.45rem, 1.5vw, 1rem);
+}
+
+body[data-mode] .lang-wrap {
+  border-inline-start: 1px solid var(--optic-rule);
+  padding-inline-start: clamp(.33rem, 1.15vw, .9rem);
+}
+
+body[data-mode] .lang-btn {
+  width: auto;
+  min-height: 1.75rem;
+  height: auto;
+  padding: .2rem .1rem;
+  gap: .35rem;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--optic-ink);
+  font: 660 .875rem/1 var(--sans);
+}
+
+body[data-mode] .lang-btn:hover,
+body[data-mode] .lang-btn[aria-expanded="true"] {
+  color: var(--optic-accent);
+  transform: none;
+}
+
+body[data-mode] .lang-globe,
+body[data-mode] .lang-chevron {
+  display: block;
+}
+
+body[data-mode] .lang-globe {
+  width: 1.2rem;
+  height: 1.2rem;
+}
+
+body[data-mode] .lang-chevron {
+  width: .68rem;
+  height: .68rem;
+}
+
+body[data-mode] .lang-menu {
+  min-inline-size: 10rem;
+  max-inline-size: min(15rem, 80vw);
+  padding: .35rem;
+  border-color: var(--optic-field-line);
+  background: var(--optic-nav);
+  color: var(--optic-ink);
+  box-shadow: 0 .65rem 2rem color-mix(in srgb, var(--optic-shadow-ink) 25%, transparent);
+}
+
+body[data-mode] .lang-opt {
+  min-height: 2rem;
+  color: var(--optic-ink);
+}
+
+body[data-mode] .lang-opt:hover {
+  background: var(--optic-field);
+}
+
+body[data-mode] .lang-opt.on {
+  background: var(--optic-accent-wash);
+  color: var(--optic-ink);
+}
+
+body[data-mode] .lang-flag {
+  min-inline-size: 2em;
+  border-radius: .25rem;
+  background: var(--optic-field);
+  color: var(--optic-muted);
+  text-align: center;
+}
+
+body[data-mode] .lang-opt.on .lang-flag {
+  background: var(--optic-accent);
+  color: var(--optic-bg);
+}
+
+body[data-mode] :is(.topbar a, .tb-btn, .lang-opt, .mode-btn):focus-visible {
+  outline: 2px solid var(--optic-accent);
+  outline-offset: 3px;
+}
+
+body[data-mode]:not(.role-home) .mode-nav {
+  grid-area: nav;
+  margin-inline: auto;
+  padding: 0;
+  gap: .2rem;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+body[data-mode]:not(.role-home) .mode-btn {
+  gap: .3rem;
+  padding: .38rem .55rem;
+  border-radius: .5rem;
+  color: var(--optic-muted);
+  font-size: .75rem;
+  white-space: nowrap;
+}
+
+body[data-mode]:not(.role-home) .mode-btn:is(:hover, .is-active) {
+  background: var(--optic-accent-wash);
+  color: var(--optic-ink);
+  box-shadow: none;
+}
+
+body[data-mode]:not(.role-home) main.app-shell {
+  --optic-files-width: clamp(36.75rem, 58vw, 61rem);
+  display: grid;
+  gap: clamp(.65rem, 1.4vw, 1.35rem);
+  width: min(92%, max(94rem, 78vw));
+  margin-inline: auto;
+  padding: clamp(1rem, 2vw, 2rem) 0 max(3.5rem, env(safe-area-inset-bottom));
+  min-width: 0;
+}
+
+.relay-view-heading {
+  display: none;
+}
+
+body:is(.role-send, .role-receive) .relay-view-heading--files,
+body.role-diode .relay-view-heading--diode,
+body.role-net .relay-view-heading--net {
+  display: flex;
+  align-items: center;
+  gap: clamp(.6rem, 1.4vw, 1.25rem);
+  position: relative;
+  isolation: isolate;
+  min-height: 2.8rem;
+  margin: 0;
+  color: var(--optic-ink);
+  font: 780 clamp(1.25rem, 1rem + 1.1vw, 2.6rem)/1.13 var(--sans);
+  letter-spacing: -.022em;
+  text-transform: uppercase;
+}
+
+body:is(.role-send, .role-receive) .relay-view-heading--files {
+  width: min(100%, calc(var(--optic-files-width) + min(12vw, 9rem)));
+  margin-inline: auto;
+}
+
+.relay-view-heading > span {
+  min-width: max-content;
+  white-space: nowrap;
+}
+
+.relay-view-heading > svg {
+  flex: 0 0 auto;
+  width: clamp(2.15rem, 1.6rem + 1.6vw, 3.6rem);
+  height: 1.1em;
+  padding-inline-end: .6rem;
+  border-inline-end: 1px solid var(--optic-rule);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.45;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.relay-view-heading:is(.relay-view-heading--diode, .relay-view-heading--net)::after {
+  content: "";
+  flex: 0 0 min(38%, 27rem);
+  height: clamp(2.4rem, 5.2vw, 4.65rem);
+  margin-inline-start: auto;
+  background: var(--optic-heading-art) right center / contain no-repeat;
+}
+
+.relay-view-heading--diode { --optic-heading-art: var(--optic-heading-diode-art); }
+.relay-view-heading--net { --optic-heading-art: var(--optic-heading-network-art); }
+
+body[data-mode]:not(.role-home) .view {
+  min-width: 0;
+  gap: .8rem;
+}
+
+body:is(.role-send, .role-receive) main.app-shell > :is(#view-send, #view-receive) {
+  width: min(100%, var(--optic-files-width));
+  margin-inline: auto;
+  padding: var(--optic-pane-pad, clamp(.7rem, 2vw, 1.4rem));
+  background: linear-gradient(160deg, var(--optic-card-start), var(--optic-card-end));
+  border: 1px solid var(--optic-card-line);
+  border-radius: 1rem;
+  box-shadow: 0 .6rem 2rem #061c1a17;
+}
+
+body:is(.role-send, .role-receive) :is(#view-send, #view-receive) > .card.workspace {
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+
+body[data-mode] :is(.view-net, .view-diode) > .card.workspace {
+  gap: .9rem;
+  padding: clamp(.75rem, 1.85vw, 1.6rem);
+  background: linear-gradient(160deg, var(--optic-card-start), var(--optic-card-end));
+  border-color: var(--optic-card-line);
+  box-shadow: 0 .75rem 2rem #061c1a17;
+}
+
+body[data-mode]:not(.role-home) .workspace {
+  min-width: 0;
+  gap: clamp(.65rem, 1.1vw, .95rem);
+}
+
+body[data-mode] :is(.dir-switch, .diode-roles) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 100%;
+  gap: .35rem;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+body[data-mode] :is(.dir-switch-btn, .diode-role) {
+  min-height: 2rem;
+  min-width: 0;
+  padding: .4rem .55rem;
+  border: 1px solid var(--optic-field-line);
+  border-radius: .65rem;
+  background: var(--optic-field);
+  color: var(--optic-ink);
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+
+body[data-mode] :is(.dir-switch-btn, .diode-role).is-active {
+  border-color: var(--optic-beam);
+  background: var(--optic-accent-wash);
+  color: var(--optic-ink);
+}
+
+body[data-mode] :is(.dir-switch-btn, .diode-role, .diode-pay-btn):focus-visible {
+  outline: 2px solid var(--optic-accent);
+  outline-offset: 2px;
+}
+
+body[data-mode] .diode-payload {
+  min-width: 0;
+  padding-top: 0;
+  gap: .55rem;
+  border: 0;
+}
+
+body[data-mode] .diode-pay {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .2rem;
+  padding: .15rem;
+  border-color: var(--optic-card-line);
+  border-radius: .7rem;
+  background: var(--optic-field);
+}
+
+body[data-mode] .diode-pay-btn {
+  min-width: 0;
+  min-height: 2rem;
+  padding: .4rem .2rem;
+  border-radius: .55rem;
+  border: 1px solid transparent;
+  color: var(--optic-muted);
+  overflow-wrap: anywhere;
+}
+
+body[data-mode] .workspace.net .diode-pay {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+body[data-mode] .diode-pay-btn.is-on {
+  background: var(--optic-accent-wash);
+  border-color: var(--optic-beam);
+  color: var(--optic-ink);
+  box-shadow: none;
+}
+
+body[data-mode] :is(.diode-payload > h2, .diode-screen-bar .layout-label) {
+  color: var(--optic-muted);
+  font-size: .69rem;
+  font-weight: 680;
+  text-transform: uppercase;
+  letter-spacing: .075em;
+}
+
+body[data-mode] .drop-zone {
+  padding: .7rem;
+  border: 1px dashed var(--optic-field-line);
+  background: var(--optic-field);
+}
+
+body[data-mode] .drop-zone:is(.is-dragover, :focus-within) {
+  border-color: var(--optic-accent);
+  background: var(--optic-accent-wash);
+}
+
+body[data-mode] .drop-zone-inner {
+  display: grid;
+  justify-items: center;
+  gap: .35rem;
+}
+
+body[data-mode] .drop-zone .btn-outline {
+  display: inline-grid;
+  place-items: center;
+  min-height: 2rem;
+  padding: .35rem .7rem;
+}
+
+body[data-mode] #drop-zone .btn-outline {
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(105deg, var(--optic-button-lit), var(--optic-button));
+  color: var(--optic-button-ink);
+}
+
+body[data-mode] .placeholder-frame {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: .65rem;
+  background: var(--optic-field);
+  animation: none;
+}
+
+body[data-mode] .placeholder-frame svg {
+  stroke: var(--optic-ink);
+}
+
+body[data-mode] :is(.diode-screen-bar, .net-tools) {
+  gap: .6rem .8rem;
+  align-items: start;
+  justify-content: flex-start;
+}
+
+body[data-mode] .diode-screen-bar > :is(.diode-screen-group, .layout-picker) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+body[data-mode] .diode-screen-group select {
+  max-width: min(14rem, 100%);
+}
+
+body[data-mode] .diode-fps {
+  position: relative;
+  overflow: visible;
+}
+
+body[data-mode] .diode-fps-native {
+  position: fixed;
+  inset: 0 auto auto 0;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+body[data-mode] .diode-fps-value {
+  min-width: 2.75rem;
+  height: 100%;
+  padding: 0 1rem 0 .85rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 4.5 6 8l3.5-3.5' fill='none' stroke='%23a7b9b9' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") right .15rem center / .65rem no-repeat;
+  color: inherit;
+  font: inherit;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+body[data-mode] .diode-fps-menu {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + .35rem);
+  left: 0;
+  min-width: 4.5rem;
+  max-height: min(16rem, 50dvh);
+  overflow: auto;
+  padding: .28rem;
+  border: 1px solid var(--optic-field-line);
+  border-radius: .7rem;
+  background: var(--optic-nav);
+  box-shadow: 0 .7rem 1.8rem color-mix(in srgb, var(--optic-shadow-ink) 32%, transparent);
+}
+
+body[data-mode] .diode-fps-opt {
+  display: block;
+  width: 100%;
+  min-height: 1.85rem;
+  border: 0;
+  border-radius: .45rem;
+  background: transparent;
+  color: var(--optic-ink);
+  font: inherit;
+  font-weight: 680;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+body[data-mode] .diode-fps-opt:is(:hover, .is-on) {
+  background: var(--optic-accent-wash);
+  color: var(--optic-ink);
+}
+
+body[data-mode] .diode-opt {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+}
+
+body[data-mode] .diode-opt > .diode-fps-value {
+  width: min(16rem, 100%);
+  min-width: 9.5rem;
+  height: 2.25rem;
+  padding: 0 1.8rem 0 .9rem;
+  border: 1px solid var(--optic-field-line);
+  border-radius: 999px;
+  background-color: var(--optic-field);
+  background-position: right .7rem center;
+  text-align: start;
+  font-variant-numeric: normal;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+body[data-mode] .diode-opt > .diode-fps-value:disabled {
+  opacity: .63;
+  cursor: not-allowed;
+}
+
+body[data-mode] .diode-opt > .diode-fps-menu {
+  min-width: 100%;
+  width: max-content;
+  max-width: min(18rem, 80vw);
+}
+
+body[data-mode] .diode-opt .diode-fps-opt {
+  padding-inline: .75rem;
+  text-align: start;
+  font-variant-numeric: normal;
+  white-space: nowrap;
+}
+
+body[data-mode] .camera-choice {
+  flex: 0 1 auto;
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  align-self: center;
+  flex-direction: row;
+  align-items: center;
+  gap: .45rem;
+}
+
+body[data-mode] .camera-choice .diode-opt {
+  min-inline-size: 0;
+}
+
+body[data-mode] .camera-choice .diode-fps-value {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+body[data-mode] .camera-choice .diode-fps-opt {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+body[data-mode] :is(#dr-panel, .workspace.net) .camera-choice .diode-fps-menu {
+  inset-inline: auto 0;
+}
+
+body[data-mode] :is(.diode-fps, .diode-screen-group > select, .diode-live-form input, .segmented-btn) {
+  background-color: var(--optic-field);
+  color: var(--optic-ink);
+  border-color: var(--optic-field-line);
+}
+
+body[data-mode] .diode-live-form input {
+  min-width: 0;
+}
+
+body[data-mode] .workspace :is(input, textarea)::placeholder {
+  opacity: 1;
+  color: var(--optic-muted);
+}
+
+body[data-mode] .diode-live-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: .45rem;
+}
+
+body[data-mode] .segmented-btn {
+  min-width: 2rem;
+  min-height: 2rem;
+  padding-inline: .5rem;
+}
+
+body[data-mode] .segmented-btn.is-on {
+  background: var(--optic-ink);
+  color: var(--optic-bg);
+}
+
+body[data-mode] .workspace .btn-primary {
+  padding-inline: .9rem;
+  background: linear-gradient(105deg, var(--optic-button-lit), var(--optic-button));
+  border-color: transparent;
+  color: var(--optic-button-ink);
+  box-shadow: none;
+}
+
+/* The diode receive rule paints this label with the light page ink. */
+body[data-mode].diode-rx .workspace .btn-primary {
+  color: #000;
+}
+
+body[data-mode] .workspace .btn-primary:enabled:hover {
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--optic-beam) 55%, transparent);
+}
+
+body[data-mode] .workspace .btn-primary:disabled {
+  opacity: .63;
+  cursor: not-allowed;
+}
+
+body[data-mode] .workspace .diode-live-form .btn-primary {
+  min-width: min(100%, 5rem);
+  min-height: 2rem;
+  border-radius: .65rem;
+  background: var(--optic-confirm);
+  color: var(--optic-confirm-ink);
+}
+
+body[data-mode] .workspace :is(.btn-primary, .btn-secondary, .btn-outline) {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+body[data-mode] .workspace .stage-wrap {
+  min-width: 0;
+  min-height: 0;
+}
+
+body[data-mode] .workspace :is(.stage, .mdm-stage):not(:fullscreen) {
+  min-width: 0;
+  max-width: 100%;
+  padding: clamp(.4rem, 1vw, .9rem);
+  border-radius: .75rem;
+  box-shadow: none;
+}
+
+body[data-mode] .workspace .stage:not(:fullscreen) canvas {
+  max-width: 100%;
+  height: auto !important; /* controllers set both dimensions; keep the bitmap's ratio */
+  aspect-ratio: auto;
+}
+
+body[data-mode] .stage-placeholder.card-inner {
+  min-height: clamp(8.5rem, 22vw, 13.5rem);
+  min-width: 0;
+  justify-content: center;
+  padding: 1rem;
+  background: var(--optic-field);
+  border-color: var(--optic-card-line);
+}
+
+body[data-mode] .stage-placeholder .placeholder-frame {
+  position: relative;
+  width: 4.5rem;
+  height: 4.5rem;
+  background: var(--optic-card-end);
+  border-color: var(--optic-card-line);
+}
+
+body[data-mode] :is(.stage-placeholder .placeholder-frame, .workspace .mdm-preview)::after {
+  --bracket: linear-gradient(var(--optic-beam), var(--optic-beam));
+  content: "";
+  position: absolute;
+  inset: .35rem;
+  background:
+    var(--bracket) left top / .6rem 2px,
+    var(--bracket) left top / 2px .6rem,
+    var(--bracket) right top / .6rem 2px,
+    var(--bracket) right top / 2px .6rem,
+    var(--bracket) left bottom / .6rem 2px,
+    var(--bracket) left bottom / 2px .6rem,
+    var(--bracket) right bottom / .6rem 2px,
+    var(--bracket) right bottom / 2px .6rem;
+  background-repeat: no-repeat;
+  pointer-events: none;
+}
+
+body[data-mode] .stage-placeholder .placeholder-frame svg {
+  width: 2.3rem;
+  height: 2.3rem;
+}
+
+body[data-mode] .workspace .preview,
+body[data-mode] .workspace .mdm-preview {
+  min-width: 0;
+  background: var(--optic-preview);
+  border: 1px solid var(--optic-card-line);
+  border-radius: .7rem;
+}
+
+body[data-mode] .workspace .receive-wait {
+  padding: clamp(.8rem, 1.75vw, 1.6rem);
+}
+
+body[data-mode] .workspace .camera-panel {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Keep the download figures on the camera while the QR is being framed. */
+body[data-mode] #camera-panel > .preview,
+body[data-mode] #camera-panel > #xfer-progress {
+  grid-area: 1 / 1;
+}
+
+body[data-mode] #camera-panel > #stats {
+  grid-area: 2 / 1;
+}
+
+body[data-mode] #dr-camera .diode-video-live {
+  grid-area: 1 / 1;
+}
+
+body[data-mode] #dr-camera .preview,
+body[data-mode] #dr-camera #dr-progress {
+  grid-area: 2 / 1;
+}
+
+body[data-mode] #dr-camera #dr-tak {
+  grid-area: 3 / 1;
+}
+
+body[data-mode] #dr-camera #dr-nffi {
+  grid-area: 4 / 1;
+}
+
+body[data-mode] :is(#xfer-progress, #dr-progress) {
+  align-self: end;
+  z-index: 4;
+  width: auto;
+  min-width: 0;
+  max-width: calc(100% - .8rem);
+  margin: .4rem;
+  padding: .55rem .7rem;
+  gap: .4rem;
+  border: 0;
+  border-radius: .75rem;
+  background: color-mix(in srgb, #06110f 82%, transparent);
+  color: #f4f7f2;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+
+body[data-mode] :is(#xfer-progress, #dr-progress) :is(.xfer-state, .xfer-hint, .xfer-stats dt) {
+  color: #d5e0d8;
+}
+
+body[data-mode] :is(#xfer-progress, #dr-progress) :is(.xfer-pct, .xfer-stats dd) {
+  color: #f6fbe8;
+}
+
+body[data-mode] :is(#xfer-progress, #dr-progress) .xfer-controls {
+  pointer-events: auto;
+}
+
+body[data-mode] #xfer-progress .xfer-hint {
+  display: none;
+}
+
+body[data-mode] #xfer-progress .xfer-stats--row {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .35rem .5rem;
+}
+
+body[data-mode] #xfer-progress .xfer-stats dd {
+  font-size: .82rem;
+}
+
+body[data-mode] #camera-panel:has(#xfer-progress:not([hidden])) .focus-hint {
+  top: .65rem;
+  bottom: auto;
+}
+
+body[data-mode] .cam-hud {
+  position: absolute;
+  z-index: 3;
+  left: .45rem;
+  right: 4.5rem;
+  bottom: .45rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .2rem .75rem;
+  padding: .4rem .65rem;
+  border-radius: .65rem;
+  background: color-mix(in srgb, #06110f 82%, transparent);
+  color: #f6fbe8;
+  font: 650 .78rem/1.35 var(--sans);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+
+body[data-mode] .workspace :is(.net-status, .net-browse) {
+  align-items: stretch;
+  min-width: 0;
+  padding: .6rem .75rem;
+  background: var(--optic-field);
+}
+
+body[data-mode] :is(.diode-transport, .net-transport) {
+  justify-content: flex-end;
+  gap: .5rem;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+body[data-mode] :is(.diode-transport, .net-transport) :is(.btn-primary, .btn-secondary, .btn-ghost) {
+  flex: 0 0 auto;
+  height: 2.5rem;
+  min-height: 2.5rem;
+  padding: 0 .9rem;
+  border-radius: 999px;
+}
+
+body[data-mode] .net-transport {
+  margin-inline-start: 0;
+}
+
+body[data-mode] .net-state {
+  min-width: 0;
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+
+body[data-mode] .net-status :is(.net-hint, p) {
+  max-width: none;
+  text-align: start;
+}
+
+body[data-mode] .net-modem .mdm-body {
+  min-width: 0;
+}
+
+body[data-mode] .net-modem :is(.mdm-side, .net-caption) {
+  min-width: 0;
+  color: var(--optic-muted);
+  overflow-wrap: anywhere;
+}
+
+body[data-mode] .workspace.net .mdm-preview {
+  aspect-ratio: 16 / 7;
+}
+
+/* Keep the optical controls together whether the QR stage is empty or live. */
+body[data-mode] #dx-panel,
+body[data-mode] #dx-panel .diode-screen {
+  gap: .75rem;
+}
+
+body[data-mode] #dx-panel .diode-screen-bar {
+  padding-block-start: .65rem;
+  border-block-start: 1px solid var(--optic-card-line);
+}
+
+body[data-mode] #dx-panel .diode-screen-bar > div.diode-screen-group {
+  display: grid;
+  grid-template-columns: minmax(0, max-content) minmax(0, 1fr);
+  gap: .35rem .8rem;
+  align-items: start;
+}
+
+body[data-mode] #dx-panel .diode-screen-group {
+  gap: .35rem;
+}
+
+body[data-mode] #dx-panel .diode-screen-bar .segmented {
+  grid-column: 1;
+}
+
+body[data-mode] #dx-panel .diode-screen-bar .diode-screen-group > label {
+  grid-area: 1 / 2 / span 2;
+  min-width: 0;
+}
+
+body[data-mode] #dx-panel .diode-opt > .diode-fps-menu {
+  inset-inline: auto 0;
+  max-inline-size: min(12rem, 53vw);
+}
+
+body[data-mode] #dx-panel .diode-opt .diode-fps-opt {
+  white-space: normal;
+}
+
+body[data-mode] #dx-panel .diode-screen-group #dx-color-status {
+  display: none; /* The selector already shows the active profile by name. */
+}
+
+body[data-mode] #dx-panel #color-hint-diode {
+  grid-column: 1 / -1;
+}
+
+body[data-mode] #dx-panel #dx-idle {
+  min-height: clamp(5rem, 11vw, 8rem);
+}
+
+body[data-mode] #dx-panel #dx-idle-text {
+  margin: 0;
+}
+
+body[data-mode] #dx-panel #dx-status {
+  padding: .6rem .75rem;
+  overflow-wrap: anywhere;
+}
+
+/* Show the CoT and NFFI start shortcuts only when idle; pause and stop stay in the transport row. */
+body[data-mode] #dx-panel:has(#dx-start[hidden]) :is([data-pay-panel="tak"], [data-pay-panel="nffi"]) .xfer-actions,
+body[data-mode] #dx-panel [data-pay-panel="tak"] .xfer-actions:not(:has(#dx-tak-start:not([hidden]))),
+body[data-mode] #dx-panel [data-pay-panel="nffi"] .xfer-actions:not(:has(#dx-nffi-start:not([hidden]))),
+body[data-mode] #dx-panel:has([data-pay-panel="tak"]:not([hidden]) #dx-tak-start:not([hidden])) .diode-transport:has(#dx-start:not([hidden])),
+body[data-mode] #dx-panel:has([data-pay-panel="nffi"]:not([hidden]) #dx-nffi-start:not([hidden])) .diode-transport:has(#dx-start:not([hidden])),
+body[data-mode] #dx-panel:has(#dx-start[hidden]):has(#dx-tak-start:not([hidden])) #dx-tak-status,
+body[data-mode] #dx-panel:has(#dx-start:not([hidden])):has(#dx-tak-start[hidden]) #dx-tak-status,
+body[data-mode] #dx-panel:has(#dx-start[hidden]):has(#dx-nffi-start:not([hidden])) #dx-nffi-status,
+body[data-mode] #dx-panel:has(#dx-start:not([hidden])):has(#dx-nffi-start[hidden]) #dx-nffi-status {
+  display: none;
+}
+
+@media (width > 53rem) {
+  body[data-mode] .view-diode #dx-panel:not([hidden]) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+    grid-template-rows: repeat(5, max-content) minmax(0, 1fr);
+    grid-template-areas:
+      "alert alert"
+      "actions actions"
+      "stage payload"
+      "stage tools"
+      "stage progress"
+      "stage .";
+    gap: 0 1rem;
+    align-items: start;
+  }
+
+  body[data-mode] #dx-panel > .diode-screen {
+    display: contents;
+  }
+
+  body[data-mode] #dx-panel > .banner { grid-area: alert; }
+  body[data-mode] #dx-panel .diode-payload { grid-area: payload; }
+  body[data-mode] #dx-panel .diode-pay { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  body[data-mode] #dx-panel .diode-screen-bar { grid-area: tools; }
+  body[data-mode] #dx-panel .diode-transport { grid-area: actions; }
+  body[data-mode] #dx-panel .xfer-status { grid-area: progress; }
+
+  body[data-mode] #dx-panel :is(.diode-screen-bar, .diode-transport, .xfer-status) {
+    margin-block-start: .65rem;
+  }
+
+  body[data-mode] #dx-panel > .banner {
+    margin-block-end: .65rem;
+  }
+
+  body[data-mode] #dx-panel .stage-wrap {
+    grid-area: stage;
+    align-self: start;
+  }
+
+  body[data-mode] .view-diode #dr-panel:has(#dr-camera:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+    grid-template-areas:
+      "alert alert"
+      "actions actions"
+      "stage notes";
+    gap: 0 1rem;
+    align-items: start;
+  }
+
+  body[data-mode] #dr-panel > .banner {
+    grid-area: alert;
+  }
+
+  body[data-mode] #dr-panel:has(#dr-camera:not([hidden])) > .diode-block {
+    display: contents;
+  }
+
+  body[data-mode] #dr-panel:has(#dr-camera:not([hidden])) .diode-transport {
+    grid-area: actions;
+  }
+
+  body[data-mode] #dr-panel:has(#dr-camera:not([hidden])) :is(#dr-draft, #dr-now) {
+    grid-area: notes;
+  }
+
+  body[data-mode] #dr-panel:has(#dr-camera:not([hidden])) > #dr-camera {
+    grid-area: stage;
+  }
+
+  body[data-mode] :is(#dr-tak, #dr-nffi) {
+    display: none;
+  }
+
+  body[data-mode] .view-net .workspace.net {
+    display: grid;
+    grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr);
+    grid-template-rows: repeat(6, max-content) minmax(0, 1fr);
+    grid-template-areas:
+      "roles actions"
+      "alert alert"
+      "qr state"
+      "qr payload"
+      "qr tools"
+      "qr preview"
+      "qr .";
+    gap: 0 1.15rem;
+    align-items: start;
+  }
+
+  body[data-mode] .workspace.net > .diode-head { grid-area: roles; }
+  body[data-mode] .workspace.net > .net-status { grid-area: state; }
+  body[data-mode] .workspace.net > .banner { grid-area: alert; }
+  body[data-mode] .workspace.net > .diode-payload { grid-area: payload; }
+  body[data-mode] .workspace.net > .net-tools { grid-area: tools; }
+  body[data-mode] .workspace.net > .net-transport { grid-area: actions; }
+
+  body[data-mode] .workspace.net > :is(.net-status, .banner) {
+    margin-block-end: .75rem;
+  }
+
+  body[data-mode] .workspace.net :is(.net-tools, .mdm-side) {
+    margin-block-start: .75rem;
+  }
+
+  /* Expose the two existing modem panels to the parent grid. The canvases,
+     cameras and their controllers stay on their original DOM nodes. */
+  body[data-mode] .view-net .workspace.net > .net-modem {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+
+  body[data-mode] .workspace.net > .net-modem:has(.mdm--product),
+  body[data-mode] .workspace.net .net-modem .mdm--product,
+  body[data-mode] .workspace.net .net-modem .mdm-body {
+    display: contents;
+  }
+
+  body[data-mode] .workspace.net .mdm-stage { grid-area: qr; }
+  body[data-mode] .workspace.net .mdm-side { grid-area: preview; min-width: 0; }
+}
+
+@media (max-width: 53rem) {
+  body[data-mode]:not(.role-home) .topbar {
+    grid-template: "brand actions" auto "nav nav" auto / minmax(0, 1fr) auto;
+    gap: .35rem .65rem;
+  }
+
+  .relay-view-heading:is(.relay-view-heading--diode, .relay-view-heading--net)::after {
+    flex-basis: min(28%, 12rem);
+  }
+
+  body[data-mode] .net-modem .mdm-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 30rem) {
+  body[data-mode]:not(.role-home) main.app-shell {
+    width: calc(100% - 1rem);
+  }
+
+  body[data-mode]:not(.role-home) .topbar {
+    position: relative;
+    padding-inline: .55rem;
+  }
+
+  body[data-mode] .mode-btn svg {
+    display: none;
+  }
+}
+
+@media (max-width: 22rem) {
+  .relay-view-heading:is(.relay-view-heading--diode, .relay-view-heading--net)::after {
+    flex-basis: min(22%, 4.25rem);
+  }
+
+  body[data-mode] .tb-actions {
+    gap: .3rem;
+  }
+
+  body[data-mode] .lang-btn {
+    gap: .15rem;
+  }
+
+  body[data-mode] .lang-globe {
+    width: .95rem;
+    height: .95rem;
+  }
+}

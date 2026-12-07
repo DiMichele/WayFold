@@ -3,9 +3,10 @@ import { el, setCurrentPolicy } from "./common.ts";
 import { forgetTransfers } from "./store.ts";
 import { AUTOMATIC_POLICY } from "./policy.ts";
 import { isRxRunning, mountRx, refreshRxText, stopRx, unmountRx } from "./rx-controller.ts";
-import { mountTakPanel, stopSimulation } from "../tak/panel.ts";
+import { mountNffiPanel, mountTakPanel, paintNffiPanels, stopSimulation } from "../tak/panel.ts";
 import { queueCotEvent } from "./tx-controller.ts";
 import { startLabReplay } from "../tak/replay.ts";
+import { startNffiReplay } from "../tak/nffi-replay.ts";
 import { isTxRunning, mountTx, refreshTxText, stopTx, unmountTx } from "./tx-controller.ts";
 
 type Role = "tx" | "rx";
@@ -13,12 +14,13 @@ type Role = "tx" | "rx";
 const ROLE_KEY = "wf-diode-role";
 const PAY_KEY = "wf-diode-pay";
 
-type Pay = "chat" | "file" | "video" | "tak";
+type Pay = "chat" | "file" | "video" | "tak" | "nffi";
 
 let role: Role = "tx";
 let wired = false;
 let mounted = false;
 let stopReplay = () => {};
+let stopNffiReplay = () => {};
 
 function savedRole(): Role {
   try {
@@ -64,7 +66,7 @@ function syncRoleUi(): void {
 function savedPay(): Pay {
   try {
     const value = localStorage.getItem(PAY_KEY);
-    if (value === "file" || value === "video" || value === "chat" || value === "tak") return value;
+    if (value === "file" || value === "video" || value === "chat" || value === "tak" || value === "nffi") return value;
   } catch {
     /* ignore */
   }
@@ -96,15 +98,17 @@ function wireOnce(): void {
   document.querySelectorAll<HTMLButtonElement>("[data-diode-pay]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const next = btn.dataset.diodePay;
-      if (next === "chat" || next === "file" || next === "video" || next === "tak") setPay(next);
+      if (next === "chat" || next === "file" || next === "video" || next === "tak" || next === "nffi") setPay(next);
     });
   });
   setPay(savedPay());
   mountTakPanel("diode", queueCotEvent);
+  mountNffiPanel();
   onLangChange(() => {
     if (!mounted) return;
     refreshTxText();
     refreshRxText();
+    paintNffiPanels();
   });
 }
 
@@ -115,6 +119,7 @@ export async function mountDiode(): Promise<void> {
   syncRoleUi();
   setCurrentPolicy(AUTOMATIC_POLICY);
   stopReplay = startLabReplay();
+  stopNffiReplay = startNffiReplay();
   void forgetTransfers().catch(() => undefined);
   if (role === "tx") await mountTx();
   else await mountRx();
@@ -124,6 +129,8 @@ export function unmountDiode(): void {
   mounted = false;
   stopReplay();
   stopReplay = () => {};
+  stopNffiReplay();
+  stopNffiReplay = () => {};
   stopSimulation();
   unmountTx();
   unmountRx();

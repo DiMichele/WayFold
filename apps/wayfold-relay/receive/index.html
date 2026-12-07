@@ -1,11 +1,11 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="description" content="Scan a QR code to receive a file on this device." />
-    <meta name="theme-color" content="#F7F6F3" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#141A1F" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="only dark" />
+    <meta name="theme-color" content="#050f12" />
     <meta name="application-name" content="WayFold Relay" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -18,29 +18,21 @@
       href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Inter:wght@400;450;500;600&family=Jost:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
-    <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32" />
-    <link rel="icon" href="/icons/favicon-16.png" type="image/png" sizes="16x16" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" sizes="180x180" />
+    <link rel="icon" href="/favicon.ico?v=3" sizes="32x32" />
+    <link rel="icon" href="/icons/favicon-32.png?v=3" type="image/png" sizes="32x32" />
+    <link rel="icon" href="/icons/favicon-16.png?v=3" type="image/png" sizes="16x16" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=3" sizes="180x180" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <script src="/js/theme-boot.js"></script>
     <style>
-      .ld{position:fixed;inset:0;z-index:999;background:#F7F6F3;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;transition:opacity .55s cubic-bezier(.2,.75,.25,1),visibility .55s}
-      @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ld{background:#141A1F}}
-      [data-theme=dark] .ld{background:#141A1F}
-      [data-theme=light] .ld{background:#F7F6F3}
+      .ld{position:fixed;inset:0;z-index:999;background:#050f12;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;transition:opacity .55s cubic-bezier(.2,.75,.25,1),visibility .55s}
       .ld.gone{opacity:0;visibility:hidden;pointer-events:none}
       .ld .brand--load{display:flex;flex-direction:column;align-items:center;text-align:center;animation:ldFade 1.6s ease infinite alternate}
-      .ld .brand-name{font-family:Jost,Inter,system-ui,sans-serif;font-weight:500;line-height:1;font-size:clamp(1.85rem,6.5vw,2.2rem);letter-spacing:-.03em;color:#1a242b;text-transform:lowercase}
-      .ld .brand-suffix{color:#8a9690;font-weight:500}
-      .ld .brand-tagline{margin-top:9px;font-family:Inter,system-ui,sans-serif;font-size:10px;font-weight:500;letter-spacing:.28em;text-transform:uppercase;color:#8a9690}
-      @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ld .brand-name{color:#f0ede8}}
-      [data-theme=dark] .ld .brand-name{color:#f0ede8}
+      .ld .brand-name{font-family:Jost,Inter,system-ui,sans-serif;font-weight:730;line-height:1;font-size:clamp(1.85rem,6.5vw,2.2rem);letter-spacing:-.03em;color:#f2f6f5;text-transform:uppercase}
+      .ld .brand-suffix{color:#dced3e;font-weight:730}
+      .ld .brand-tagline{margin-top:9px;font-family:Inter,system-ui,sans-serif;font-size:13px;font-weight:500;letter-spacing:.01em;text-transform:none;color:#8a9690;max-width:16rem;text-align:center}
       .ld-rule{display:flex;gap:6px}
-      .ld-seg{width:34px;height:2px;background:rgba(26,36,43,.14);overflow:hidden;position:relative;border-radius:2px}
-      @media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ld-seg{background:rgba(240,237,232,.15)}}
-      [data-theme=dark] .ld-seg{background:rgba(240,237,232,.15)}
-      .ld-seg::after{content:"";position:absolute;inset:0;background:#d97b5c;transform:translateX(-100%);animation:ldSeg 1.5s cubic-bezier(.2,.75,.25,1) infinite}
-      [data-theme=dark] .ld-seg::after{background:#e08b70}
+      .ld-seg{width:34px;height:2px;background:rgba(240,237,232,.15);overflow:hidden;position:relative;border-radius:2px}
+      .ld-seg::after{content:"";position:absolute;inset:0;background:#dced3e;transform:translateX(-100%);animation:ldSeg 1.5s cubic-bezier(.2,.75,.25,1) infinite}
       .ld-seg:nth-child(2)::after{animation-delay:.18s}
       .ld-seg:nth-child(3)::after{animation-delay:.36s}
       .ld-seg:nth-child(4)::after{animation-delay:.54s}
@@ -55,7 +47,7 @@
     <div class="ld" id="ld">
       <div class="brand brand--load" aria-hidden="true">
         <div class="brand-name">wayfold <span class="brand-suffix">relay</span></div>
-        <div class="brand-tagline" data-i18n="app.tagline">Transfers by light, not the internet</div>
+        <div class="brand-tagline" data-i18n="app.tagline">Beyond the network. Through the light.</div>
       </div>
       <div class="ld-rule"><div class="ld-seg"></div><div class="ld-seg"></div><div class="ld-seg"></div><div class="ld-seg"></div></div>
     </div>
@@ -63,99 +55,85 @@
     <header class="topbar">
       <a class="brand brand--side" href="../" data-mode-link="home">
         <span class="brand-name">wayfold <span class="brand-suffix">relay</span></span>
-        <span class="brand-tagline" data-i18n="app.tagline">Transfers by light, not the internet</span>
+        <span class="brand-tagline" data-i18n="app.tagline">Beyond the network. Through the light.</span>
       </a>
 
       <nav class="mode-nav" id="mode-nav" aria-label="Mode">
-        <button type="button" class="mode-btn is-active" data-mode-btn="send" data-mode-family="files" data-i18n="nav.files">File transfer</button>
-        <button type="button" class="mode-btn" data-mode-btn="diode" data-i18n="nav.diode">Optical diode</button>
-        <button type="button" class="mode-btn" data-mode-btn="net" data-i18n="nav.net">Optical network</button>
+        <button type="button" class="mode-btn is-active" data-mode-btn="send" data-mode-family="files">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16V6"/><path d="m8 9 4-4 4 4"/><path d="M5 20h14"/></svg>
+          <span data-i18n="nav.files">File transfer</span>
+        </button>
+        <button type="button" class="mode-btn" data-mode-btn="diode">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6v12l10-6z"/></svg>
+          <span data-i18n="nav.diode">Optical diode</span>
+        </button>
+        <button type="button" class="mode-btn" data-mode-btn="net">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h13m0 0-3-3m3 3-3 3"/><path d="M20 16H7m0 0 3-3m-3 3 3 3"/></svg>
+          <span data-i18n="nav.net">Optical network</span>
+        </button>
       </nav>
 
       <div class="tb-actions">
         <div class="lang-wrap">
           <button type="button" class="tb-btn lang-btn" id="langToggle" aria-haspopup="listbox" aria-expanded="false" data-i18n-aria="lang.label">
+            <svg class="lang-globe" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.8 3.8 6 3.8 9s-1.3 6.2-3.8 9c-2.5-2.8-3.8-6-3.8-9s1.3-6.2 3.8-9z"/></svg>
             <span id="langFlag">IT</span>
+            <svg class="lang-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
           </button>
           <div class="lang-menu" id="langMenu" role="listbox"></div>
         </div>
-        <button type="button" class="tb-btn" id="themeToggle" data-i18n-aria="theme.toggle">
-          <svg class="icon-sun" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42"/></svg>
-          <svg class="icon-moon" viewBox="0 0 24 24" aria-hidden="true" style="display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
-        </button>
       </div>
     </header>
 
     <main class="app-shell">
+      <h1 class="relay-view-heading relay-view-heading--files">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 2h9l5 5v15H5zM14 2v6h5M8 12h8m-8 4h6"/></svg>
+        <span data-i18n="nav.files">File transfer</span>
+      </h1>
+      <h1 class="relay-view-heading relay-view-heading--diode">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16l13-8zM17 4v16m0-8h5"/></svg>
+        <span data-i18n="nav.diode">Optical diode</span>
+      </h1>
+      <h1 class="relay-view-heading relay-view-heading--net">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18m-5-5 5 5-5 5M21 16H3m5-5-5 5 5 5"/></svg>
+        <span data-i18n="nav.net">Optical network</span>
+      </h1>
       <section id="view-home" class="view view-home" hidden>
-        <header class="lanes-head">
-          <h1 class="lanes-title" data-i18n="home.title">Choose how it crosses.</h1>
-          <p class="lanes-lead" data-i18n="home.lead">A file once, a stream one way, or data both ways.</p>
+        <header class="optic-hero">
+          <h1 class="optic-motto">
+            <span class="optic-motto-lines">
+              <span data-i18n="home.motto1">Oltre la rete.</span>
+              <span class="optic-motto-light" data-i18n="home.motto2">Attraverso la luce.</span>
+            </span>
+          </h1>
         </header>
 
-        <div class="lanes">
-          <section class="lane lane--file">
-            <div class="lane-top">
-              <h2 class="lane-name" data-i18n="nav.files">File transfer</h2>
-              <span class="lane-tag" data-i18n="home.fileTag">One pass</span>
+        <div class="optic-board">
+          <a class="optic-card optic-card--file" href="../send/" data-mode-link="send">
+            <div class="optic-card-top">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M8 13h8M8 17h5"/></svg>
+              <span class="optic-card-rule" aria-hidden="true"></span>
+              <h2 data-i18n="nav.files">File transfer</h2>
             </div>
-            <div class="lane-fig" aria-hidden="true">
-              <span class="fig-qr"><img src="/img/demo-qr.png" width="160" height="160" alt="" decoding="async" /></span>
-              <span class="fig-arrow"><span class="fig-arrow-track"><i></i></span></span>
-              <span class="fig-cam"><span class="fig-scan"></span></span>
-            </div>
-            <p class="lane-hint" data-i18n="home.filesHint">One file, once. One device sends, the other reads it.</p>
-            <div class="lane-actions">
-              <a class="lane-go lane-go--tx" href="../send/" data-mode-link="send">
-                <strong data-i18n="nav.send">Send</strong>
-                <span data-i18n="home.stepSend">On this device</span>
-              </a>
-              <a class="lane-go lane-go--rx" href="../receive/" data-mode-link="receive">
-                <strong data-i18n="nav.receive">Receive</strong>
-                <span data-i18n="home.stepRecv">On the other device</span>
-              </a>
-            </div>
-          </section>
-
-          <a class="lane lane--diode" href="../#diode" data-mode-link="diode">
-            <div class="lane-top">
-              <h2 class="lane-name" data-i18n="nav.diode">Optical diode</h2>
-              <span class="lane-meta">
-                <span class="lane-tag" data-i18n="home.stepDiode">One way</span>
-                <span class="lane-lab" data-i18n="home.lab">Experimental</span>
-              </span>
-            </div>
-            <span class="lane-fig" aria-hidden="true">
-              <span class="fig-screen"><i></i><i></i><i></i></span>
-              <span class="fig-arrow"><span class="fig-arrow-track"><i></i></span></span>
-              <span class="fig-cam fig-cam--listen"></span>
-            </span>
-            <span class="lane-hint" data-i18n="home.diodeHint">Messages, files or video. The screen transmits, the camera listens.</span>
-            <span class="lane-enter" data-i18n="home.enter">Open</span>
+            <span class="optic-btn"><span data-i18n="home.launch">Start</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></span>
           </a>
-
-          <a class="lane lane--net" href="../#net" data-mode-link="net">
-            <div class="lane-top">
-              <h2 class="lane-name" data-i18n="nav.net">Optical network</h2>
-              <span class="lane-meta">
-                <span class="lane-tag" data-i18n="home.stepNet">Both ways</span>
-                <span class="lane-lab" data-i18n="home.lab">Experimental</span>
-              </span>
+          <a class="optic-card optic-card--diode" href="../#diode" data-mode-link="diode">
+            <div class="optic-card-top">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v16l13-8zM17 4v16m0-8h5"/></svg>
+              <span class="optic-card-rule" aria-hidden="true"></span>
+              <h2 data-i18n="nav.diode">Optical diode</h2>
             </div>
-            <span class="lane-fig lane-fig--both" aria-hidden="true">
-              <span class="fig-node"><span class="fig-node-screen"></span><span class="fig-node-cam"></span></span>
-              <span class="fig-pair">
-                <span class="fig-arrow fig-arrow--go"><span class="fig-arrow-track"><i></i></span></span>
-                <span class="fig-arrow fig-arrow--back"><span class="fig-arrow-track"><i></i></span></span>
-              </span>
-              <span class="fig-node"><span class="fig-node-screen"></span><span class="fig-node-cam"></span></span>
-            </span>
-            <span class="lane-hint" data-i18n="home.netHint">The two PCs exchange data: each shows QR codes and reads the other’s.</span>
-            <span class="lane-enter" data-i18n="home.enter">Open</span>
+            <span class="optic-btn"><span data-i18n="home.launch">Start</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></span>
+          </a>
+          <a class="optic-card optic-card--network" href="../#net" data-mode-link="net">
+            <div class="optic-card-top">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h18m-5-5 5 5-5 5M21 16H3m5-5-5 5 5 5"/></svg>
+              <span class="optic-card-rule" aria-hidden="true"></span>
+              <h2 data-i18n="nav.net">Optical network</h2>
+            </div>
+            <span class="optic-btn"><span data-i18n="home.launch">Start</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></span>
           </a>
         </div>
-
-        <p class="lanes-note" data-i18n="home.footnote">Keep the devices close, 20–40 cm apart. There is no network between them.</p>
       </section>
 
       <section id="view-send" class="view" hidden>
@@ -189,27 +167,25 @@
                 <button type="button" class="segmented-btn" data-layout-grid="4" aria-pressed="false">4</button>
               </div>
             </div>
-            <label class="diode-screen-group">
+            <div class="diode-screen-group">
               <span class="layout-label" data-i18n="color.profile">Optical profile</span>
               <select id="cfg-color">
-                <option value="mono" selected data-i18n="color.mono">Mono</option>
+                <option value="mono" selected data-i18n="color.mono">Classic</option>
                 <option value="color2" data-i18n="color.color2">Color 2 (experimental)</option>
                 <option value="rgb3" data-i18n="color.rgb3">RGB 3 (experimental)</option>
               </select>
               <span id="cfg-color-status" class="layout-hint"></span>
-              <span class="layout-hint" data-i18n="color.match">Use the same profile on both devices before you start.</span>
-            </label>
-            <label class="diode-screen-group">
+            </div>
+            <div class="diode-screen-group">
               <span class="layout-label" data-i18n="diode.tx.fps" data-i18n-title="diode.tx.fpsTip">Speed</span>
               <span class="diode-fps">
                 <select id="cfg-fps" data-i18n-aria="diode.tx.fps">
-                  <option>10</option><option>15</option><option>20</option><option selected>24</option><option>30</option><option>60</option>
+                  <option>10</option><option>15</option><option selected>20</option><option>25</option><option>30</option><option>35</option><option>40</option><option>45</option><option>50</option><option>55</option><option>60</option>
                 </select>
                 <span class="diode-fps-unit" data-i18n="diode.tx.fpsUnit">fps</span>
               </span>
-            </label>
+            </div>
           </div>
-          <p class="layout-hint" data-i18n="send.publicChannel">Any camera pointed at this screen can read the file. The link is not encrypted.</p>
           <div class="stage-wrap">
             <div class="stage" id="qr-stage" hidden aria-hidden="true" data-i18n-title="send.doubleClick">
               <canvas id="qr" width="16" height="16"></canvas>
@@ -254,17 +230,6 @@
               <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
             </div>
             <p class="receive-wait-lead" data-i18n="receive.introLead">Point your camera at the sender screen to receive the file.</p>
-            <label class="diode-screen-group">
-              <span class="layout-label" data-i18n="color.profile">Optical profile</span>
-              <select id="cfg-color-rx">
-                <option value="mono" selected data-i18n="color.mono">Mono</option>
-                <option value="color2" data-i18n="color.color2">Color 2 (experimental)</option>
-                <option value="rgb3" data-i18n="color.rgb3">RGB 3 (experimental)</option>
-              </select>
-              <span id="cfg-color-rx-status" class="layout-hint"></span>
-              <span class="layout-hint" data-i18n="color.match">Use the same profile on both devices before you start.</span>
-            </label>
-            <p id="color-hint-rx" class="layout-hint" hidden></p>
             <ul class="tip-list">
               <li data-i18n="receive.tipLight">Good lighting, avoid screen glare</li>
               <li data-i18n="receive.tipDistance">Hold 20–40 cm from the screen</li>
@@ -281,6 +246,10 @@
             <button type="button" id="start" class="btn-primary btn-primary--lg" data-i18n="receive.start">Open camera</button>
             <button type="button" id="cancel" class="btn-ghost btn-cancel" hidden data-i18n="receive.cancel">Cancel</button>
             <button type="button" id="reset" class="btn-ghost" hidden data-i18n="receive.reset">Start over</button>
+            <div class="diode-screen-group camera-choice">
+              <span class="layout-label" id="receive-camera-label" data-i18n="net.camera">Camera</span>
+              <select id="receive-camera-select" data-camera-picker aria-labelledby="receive-camera-label"></select>
+            </div>
           </div>
           <p class="perm-hint" id="camera-perm-hint" hidden data-i18n="receive.permHint"></p>
           <div class="camera-panel" id="camera-panel" hidden>
@@ -325,7 +294,7 @@
     </main>
 
     <div class="pwa-install" id="pwaInstall" hidden>
-      <img class="pwa-install-icon" src="/icons/icon-192.png" width="32" height="32" alt="" />
+      <img class="pwa-install-icon" src="/icons/icon-192.png?v=3" width="32" height="32" alt="" />
       <span class="pwa-install-label">wayfold relay</span>
       <button class="pwa-install-btn" id="pwaInstallBtn" type="button" data-i18n="pwa.install">Install</button>
       <button class="pwa-install-close" id="pwaInstallClose" type="button" data-i18n-aria="pwa.dismiss" aria-label="Not now">
@@ -337,7 +306,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
       </button>
       <div class="pwa-install-guide-head">
-        <img class="pwa-install-guide-icon" src="/icons/icon-192.png" width="40" height="40" alt="" />
+        <img class="pwa-install-guide-icon" src="/icons/icon-192.png?v=3" width="40" height="40" alt="" />
         <div>
           <p class="pwa-install-guide-eyebrow" data-i18n="pwa.installEyebrow">App available</p>
           <p class="pwa-install-guide-title" data-i18n="pwa.installTitle">wayfold relay on your device</p>

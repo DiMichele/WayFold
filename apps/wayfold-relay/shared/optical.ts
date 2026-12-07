@@ -5,8 +5,8 @@ import { HEADER_LEN } from "./protocol.ts";
 
 export const QR_MARGIN = 4;
 
-/** 24 fps leaves two refresh cycles on a 60 Hz panel. 60 fps tears on those screens. */
-export const DEFAULT_TX_FPS = 24;
+/** Standard QR rates run from 10 to 60 fps in steps of 5. 20 is the default. */
+export const DEFAULT_TX_FPS = 20;
 
 /** Payload bytes per QR, including the 20-byte frame header. ECC L keeps the modules large. */
 export const DEFAULT_FRAME_BYTES = 1850;

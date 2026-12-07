@@ -23,7 +23,7 @@ import {
   type EccLevel,
 } from "../shared/optical.ts";
 import { encodePayloads } from "../color/engine.ts";
-import { lockProfileSelect, profileChannels, unlockProfileSelect } from "../color/live.ts";
+import { profileChannels, readProfileSelect, unlockProfileSelect } from "../color/live.ts";
 import type { OpticalProfileId } from "../color/profile.ts";
 import { getOptFlags } from "../shared/opt-flags.ts";
 import { optTrace } from "../shared/opt-trace.ts";
@@ -331,7 +331,7 @@ async function startStream(): Promise<void> {
   const txFps = Number(cfgFps.value) || DEFAULT_TX_FPS;
   const ecc = cfgEcc.value as EccLevel;
   const displayPx = Number(cfgSize.value);
-  const colorProfile: OpticalProfileId = lockProfileSelect("cfg-color");
+  const colorProfile: OpticalProfileId = readProfileSelect("cfg-color");
   const colorChannels = profileChannels(colorProfile);
   const gridCodes = normalizeGrid(Number((document.getElementById("cfg-grid") as HTMLSelectElement | null)?.value));
   const viewport = Math.min(window.innerWidth, window.innerHeight);
@@ -644,7 +644,10 @@ function restoreSendFps(): void {
   select.dataset.fpsReady = "1";
   try {
     const saved = localStorage.getItem(SEND_FPS_KEY);
-    if (saved && [...select.options].some((option) => option.value === saved)) select.value = saved;
+    if (saved && [...select.options].some((option) => option.value === saved)) {
+      select.value = saved;
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    }
   } catch {
     /* ignore */
   }
@@ -659,7 +662,7 @@ function restoreSendFps(): void {
 
 export function mountSend(): void {
   restoreSendFps();
-  const controls = ["cfg-payload", "cfg-fps", "cfg-bytes", "cfg-ecc", "cfg-size", "cfg-grid"];
+  const controls = ["cfg-payload", "cfg-fps", "cfg-bytes", "cfg-ecc", "cfg-size", "cfg-grid", "cfg-color"];
   for (const id of controls) {
     document.getElementById(id)?.addEventListener("change", onChange);
   }
@@ -704,7 +707,7 @@ export function unmountSend(): void {
     return;
   }
   generation++;
-  const controls = ["cfg-payload", "cfg-fps", "cfg-bytes", "cfg-ecc", "cfg-size", "cfg-grid"];
+  const controls = ["cfg-payload", "cfg-fps", "cfg-bytes", "cfg-ecc", "cfg-size", "cfg-grid", "cfg-color"];
   for (const id of controls) {
     document.getElementById(id)?.removeEventListener("change", onChange);
   }

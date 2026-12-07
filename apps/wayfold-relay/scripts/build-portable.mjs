@@ -10,7 +10,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = path.join(root, "WayFold-Transfer-Portable");
-const outFile = path.join(outDir, "WayFold Transfer.html");
+export const PORTABLE_FILENAME = "WayFold Transfer.html";
+const outFile = path.join(outDir, PORTABLE_FILENAME);
 
 function rmrf(target) {
   fs.rmSync(target, { recursive: true, force: true });
@@ -135,26 +136,57 @@ function inlineWorkers(js) {
   return prelude + js.replace(workerCall, (_full, name) => `new Worker(${urls.get(name)})`);
 }
 
+// Embedded only in the file version. A web page cannot run the Windows launcher.
+function showStandaloneBridgeRequirement() {
+  document.addEventListener("click", (event) => {
+    const button = event.target.closest?.("button");
+    if (!button) return;
+    const mode = document.body.dataset.mode;
+    const attr = mode === "diode" ? "data-diode-pay" : mode === "net" ? "data-net-pay" : null;
+    if (!attr) return;
+    const tab = button.getAttribute(attr);
+    const selected = document.querySelector(`[${attr}][aria-selected="true"]`)?.getAttribute(attr);
+    const shortcut = button.id === "dx-tak-start" ? "tak" : button.id === "dx-nffi-start" ? "nffi" : null;
+    const lane = tab ?? shortcut ?? ((button.id === "net-start" || button.id === "dx-start") ? selected : null);
+    if (lane !== "tak" && lane !== "nffi") return;
+    if (!tab) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+    const italian = document.documentElement.lang === "it";
+    window.alert(italian
+      ? "Per il trasferimento live, apri Avvia-Relay.bat su ciascun PC e usa la pagina che si apre."
+      : "For the live transfer, open Avvia-Relay.bat on each PC and use the page it opens.");
+  }, true);
+}
+
 function buildHtml() {
   let html = readDist("index.html").toString("utf8");
   const cssHref = html.match(/href="(\.\/assets\/[^"]+\.css)"/);
   const scriptSrcs = [...html.matchAll(/src="(\.\/assets\/[^"]+\.js)"/g)].map((match) => match[1]);
   if (!cssHref || scriptSrcs.length === 0) throw new Error("CSS o JS della build non trovati in index.html");
 
-  const css = escapeScriptClose(readDist(cssHref[1]).toString("utf8").replace(/<\/style/gi, "<\\/style"));
+  const css = readDist(cssHref[1])
+    .toString("utf8")
+    // Vite emits CSS image URLs relative to the stylesheet in dist/assets.
+    // Inline them before moving the stylesheet into the standalone HTML.
+    .replace(/url\((["']?)(?:\.\/)?(relay-[\w-]+\.svg)\1\)/g, (_url, _quote, file) =>
+      `url("${dataUri(`assets/${file}`, "image/svg+xml")}")`,
+    )
+    .replace(/<\/style/gi, "<\\/style");
   const entry = scriptSrcs.find((src) => /\/main-[^/]+\.js$/.test(src));
   if (!entry) throw new Error("Bundle dell'app non trovato");
   let js = inlineEsImports(readDist(entry).toString("utf8"));
   js = inlineWorkers(js);
   const transport = inlineTransport(js);
   if (transport.js.includes("import.meta")) throw new Error("import.meta rimasto nel bundle: il file non si aprirebbe dal disco");
-  js = transport.prelude + transport.js;
+  js = `(${showStandaloneBridgeRequirement.toString()})();\n${transport.prelude}${transport.js}`;
 
   html = stripTags(html, /\s*<link\b[^>]*(?:fonts\.googleapis\.com|fonts\.gstatic\.com)[^>]*>/gi);
   html = stripTags(html, /\s*<link rel="manifest"[^>]*>/i);
   html = stripTags(html, /\s*<link rel="apple-touch-icon"[^>]*>/i);
   html = stripTags(html, /\s*<link rel="icon"[^>]*>/gi);
-  html = stripTags(html, /\s*<script src="\.\/js\/install-capture\.js"><\/script>/i);
+  html = stripTags(html, /\s*<script src="\.\/js\/install-capture\.js(?:\?[^"]*)?"><\/script>/i);
   html = stripTags(html, /\s*<link rel="modulepreload"[^>]*>/gi);
   html = stripTags(html, /\s*<script type="module"[^>]*src="\.\/assets\/[^"]+\.js"[^>]*><\/script>/gi);
   // Script classico in head partirebbe prima del body. Va in fondo.
@@ -166,13 +198,27 @@ function buildHtml() {
 
   const qr = dataUri("img/demo-qr.png", "image/png");
   const icon = dataUri("icons/icon-192.png", "image/png");
-  html = html.replaceAll('src="./img/demo-qr.png"', `src="${qr}"`);
-  html = html.replaceAll('src="./icons/icon-192.png"', `src="${icon}"`);
+  html = html.replaceAll(/src="\.\/img\/demo-qr\.png(?:\?[^"]*)?"/g, `src="${qr}"`);
+  html = html.replaceAll(/src="\.\/icons\/icon-192\.png(?:\?[^"]*)?"/g, `src="${icon}"`);
 
   if (html.includes('src="./') || html.includes('href="./assets/')) {
     throw new Error("Restano riferimenti a file esterni");
   }
   return html;
+}
+
+function createPortableHtml() {
+  const html = buildHtml();
+  if (!html.includes("__WF_PORTABLE_WISP_KEY__")) throw new Error("Segnaposto della chiave Wisp assente");
+  const keyFile = path.join(root, "offline", "portable-wisp.key");
+  const key = fs.existsSync(keyFile) ? fs.readFileSync(keyFile, "utf8").trim() : crypto.randomBytes(24).toString("hex");
+  if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, `${key}\n`);
+  return html.replaceAll("__WF_PORTABLE_WISP_KEY__", key);
+}
+
+/** Reuse the compiled app when embedding the standalone page in another artifact. */
+export function writePortableHtml(outputFile) {
+  fs.writeFileSync(outputFile, createPortableHtml());
 }
 
 function main() {
@@ -182,12 +228,7 @@ function main() {
     console.log("Build app…");
     execSync("npm run build", { cwd: root, stdio: "inherit" });
   }
-  const keyFile = path.join(root, "offline", "portable-wisp.key");
-  const key = fs.existsSync(keyFile) ? fs.readFileSync(keyFile, "utf8").trim() : crypto.randomBytes(24).toString("hex");
-  if (!fs.existsSync(keyFile)) fs.writeFileSync(keyFile, `${key}\n`);
-  let html = buildHtml();
-  if (!html.includes("__WF_PORTABLE_WISP_KEY__")) throw new Error("Segnaposto della chiave Wisp assente");
-  html = html.replaceAll("__WF_PORTABLE_WISP_KEY__", key);
+  const html = createPortableHtml();
   rmrf(outDir);
   fs.mkdirSync(outDir, { recursive: true });
   fs.writeFileSync(outFile, html);
@@ -201,6 +242,7 @@ function main() {
       "Apri questo file con Firefox: Chrome ed Edge non danno la fotocamera a un file sul disco.",
       "",
       "Invia e Ricevi: il file passa dai QR, senza rete.",
+      "I file esportati si trasferiscono come file. Questa pagina da sola non collega WinTAK.",
       "Rete: scegli Condividi sul PC che ha internet e Collegati sull'altro, poi Apri navigazione.",
       "Nella finestra scrivi un indirizzo qualsiasi (non solo WayFold). Le pagine escono dal server WayFold.",
       "I siti interni della rete del PC, e i siti molto complessi, si aprono da https://transfer.wayfold.xyz.",

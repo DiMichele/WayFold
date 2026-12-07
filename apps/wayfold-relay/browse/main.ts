@@ -28,15 +28,6 @@ let swReady: Promise<void> | null = null;
 let loadingAt = 0;
 let pullbacks = 0;
 
-function applyTheme(): void {
-  try {
-    const theme = localStorage.getItem("ot-theme");
-    if (theme === "light" || theme === "dark") document.documentElement.setAttribute("data-theme", theme);
-  } catch {
-    /* private mode */
-  }
-}
-
 function showError(msg: string): void {
   const box = $("bz-error");
   box.textContent = msg;
@@ -177,7 +168,6 @@ function listen(): void {
   };
 }
 
-applyTheme();
 applyStatic();
 listen();
 renderStatus();

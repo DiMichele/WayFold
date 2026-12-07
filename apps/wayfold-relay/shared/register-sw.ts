@@ -16,7 +16,6 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 const DISMISS_KEY = "ot:pwa-install-dismissed";
-const BIP_WAIT_MS = 2800;
 const VISIBLE = "is-visible";
 
 let deferredPrompt: BeforeInstallPromptEvent | null = null;
@@ -50,6 +49,20 @@ function isMobileInstallTarget(): boolean {
 
 function shouldShowPwaUi(): boolean {
   return isMobileInstallTarget() && !isStandalone();
+}
+
+async function isInstalledWebApp(): Promise<boolean> {
+  if (isStandalone()) return true;
+  const nav = navigator as Navigator & {
+    getInstalledRelatedApps?: () => Promise<{ platform: string }[]>;
+  };
+  if (!nav.getInstalledRelatedApps) return false;
+  try {
+    const apps = await nav.getInstalledRelatedApps();
+    return apps.some((app) => app.platform === "webapp");
+  } catch {
+    return false;
+  }
 }
 
 function readDismissed(): boolean {
@@ -127,15 +140,11 @@ function syncInstallUi(): void {
 
 function scheduleGuideFallback(): void {
   if (bipWaitTimer) window.clearTimeout(bipWaitTimer);
-  if (!isMobileInstallTarget() || isIos()) {
-    guideFallbackReady = true;
-    syncInstallUi();
-    return;
-  }
-  bipWaitTimer = window.setTimeout(() => {
-    guideFallbackReady = true;
-    syncInstallUi();
-  }, BIP_WAIT_MS);
+  // Android fires beforeinstallprompt only when the app is not installed.
+  // The generic guide is for iOS, which has no install event.
+  if (!isIos()) return;
+  guideFallbackReady = true;
+  syncInstallUi();
 }
 
 function initInstall(): void {
@@ -146,6 +155,13 @@ function initInstall(): void {
     hideInstallGuide();
     return;
   }
+
+  void isInstalledWebApp().then((installed) => {
+    if (!installed) return;
+    installDismissed = true;
+    hideInstallBanner();
+    hideInstallGuide();
+  });
 
   const installBtn = document.getElementById("pwaInstallBtn");
   if (!installBtn) return;

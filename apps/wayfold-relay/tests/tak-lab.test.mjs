@@ -123,7 +123,7 @@ test("the bridge admits only cot while the gateway is on and never opens a socke
   assert.equal(admitHost("cot", true), "cot");
   assert.equal(admitHost("wisp", true), "deny");
   assert.equal(admitHost("desk", true), "deny");
-  assert.equal(admitHost("cot", false), "deny");
+  assert.equal(admitHost("cot", false), "cot");
   assert.equal(admitHost("wisp", false), "wisp");
   assert.equal(opensIpSocket("cot", true), false);
   assert.equal(opensIpSocket("wisp", true), false);
@@ -171,6 +171,19 @@ test("a real registered event, including a hostile symbol, crosses the envelope"
   assert.equal(verdict.ok, true);
   if (verdict.ok) assert.equal(verdict.event.type, "a-h-G");
   assert.equal(rx.acceptedIn, 1);
+});
+
+test("a marker valid for a year is accepted, including a start far from time", () => {
+  const year = syntheticXml(NOW, "lab-year-01").replace(
+    'stale="2026-11-28T18:05:00Z"',
+    'stale="2027-11-28T18:00:00Z"',
+  );
+  const verdict = validateCot(year, { now: NOW, allow: DEFAULT_ALLOW });
+  assert.equal(verdict.ok, true);
+  if (verdict.ok) assert.equal(verdict.event.stale, "2027-11-28T18:00:00Z");
+
+  const started = year.replace('start="2026-11-28T18:00:00Z"', 'start="2025-11-28T18:00:00Z"');
+  assert.equal(validateCot(started, { now: NOW, allow: DEFAULT_ALLOW }).ok, true);
 });
 
 test("an ATAK position with its real uid, type and detail is accepted", () => {
