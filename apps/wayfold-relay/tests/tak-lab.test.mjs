@@ -186,6 +186,32 @@ test("a marker valid for a year is accepted, including a start far from time", (
   assert.equal(validateCot(started, { now: NOW, allow: DEFAULT_ALLOW }).ok, true);
 });
 
+test("a WinTAK spot marker is accepted along with the position report", () => {
+  const xml =
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<event version="2.0" uid="b0e673c3-d1c5-4b8a-9f3e-1c0a0a0a0a01" type="b-m-p-s-m" time="2026-11-28T18:00:00.000Z" start="2026-11-28T18:00:00.000Z" stale="2027-11-28T18:00:00.000Z" how="h-g-i-g-o" access="Undefined">' +
+    '<point lat="39.170470" lon="1.271530" hae="9999999.0" ce="9999999.0" le="9999999.0"/>' +
+    "<detail>" +
+    '<status readiness="true"/>' +
+    "<archive/>" +
+    '<link uid="S-1-5-21-1907904576-4092494601-3722122608-1001" production_time="2026-11-28T18:00:00.000Z" type="a-f-G-U-C" parent_callsign="VOTER" relation="p-p"/>' +
+    '<link point="39.170470,1.271530"/>' +
+    '<contact callsign="OP &amp; 1"/>' +
+    '<remarks source="WinTAK-CIV" time="2026-11-28T18:00:00.000Z">punto</remarks>' +
+    '<color argb="-35072"/>' +
+    '<usericon iconsetpath="COT_MAPPING_SPOTMAP/b-m-p-s-m/-16711936"/>' +
+    '<precisionlocation altsrc="???" geopointsrc="USER"/>' +
+    '<_flow-tags_ WinTAK-VOTER="2026-11-28T18:00:00.000Z"/>' +
+    "</detail></event>";
+  const verdict = validateCot(xml, { now: NOW, allow: DEFAULT_ALLOW });
+  assert.equal(verdict.ok, true, verdict.ok ? "" : verdict.reason);
+  if (!verdict.ok) return;
+  assert.equal(verdict.event.callsign, "OP & 1");
+  assert.equal(verdict.event.type, "b-m-p-s-m");
+  assert.equal(verdict.event.remarks, "punto");
+  assert.equal(verdict.event.lat, 39.17047);
+});
+
 test("an ATAK position with its real uid, type and detail is accepted", () => {
   const xml =
     '<?xml version="1.0" encoding="utf-8" standalone="yes"?>' +

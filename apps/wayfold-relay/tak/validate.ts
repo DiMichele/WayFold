@@ -4,9 +4,10 @@ export const MAX_COT_BYTES = 4096;
 const UID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const TYPE_RE = /^[A-Za-z0-9-]{1,64}$/;
 const HOW_RE = /^[hm](-[A-Za-z0-9]+)*$/;
-const CALLSIGN_RE = /^[\x20-\x7e]{1,64}$/;
+const CALLSIGN_RE = /^[^\u0000-\u001f\u007f]{1,128}$/;
 const TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
-const REMARK_RE = /^[\x20-\x7e]{0,200}$/;
+const REMARK_RE = /^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]{0,4000}$/;
+const ENTITY_RE = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[\da-fA-F]+);)/;
 const XML_DECL = /^<\?xml version="1\.0"( encoding="[Uu][Tt][Ff]-8")?( standalone="yes")?\?>$/;
 
 export interface ValidateOptions {
@@ -40,7 +41,7 @@ export function validateCot(xml: string, options: ValidateOptions): CotVerdict {
   const encoded = new TextEncoder().encode(xml);
   if (encoded.length > MAX_COT_BYTES) return { ok: false, reason: "size" };
   if (encoded[0] === 0xbf) return { ok: false, reason: "protobuf" };
-  if (/<!|<!\[|&/.test(xml)) return { ok: false, reason: "entity" };
+  if (/<!|<!\[/.test(xml) || ENTITY_RE.test(xml)) return { ok: false, reason: "entity" };
   let body = xml.trim();
   if (body.startsWith("<?xml")) {
     const end = body.indexOf("?>");
@@ -65,21 +66,22 @@ function parseTag(source: string): Tag | null {
   const close = source.startsWith("</");
   const empty = source.endsWith("/>");
   const inner = source.slice(close ? 2 : 1, empty ? -2 : -1).trim();
-  const nameMatch = /^([_A-Za-z][_A-Za-z0-9]*)([\s\S]*)$/.exec(inner);
+  const nameMatch = /^([_A-Za-z][_A-Za-z0-9-]*)([\s\S]*)$/.exec(inner);
   if (!nameMatch) return null;
   const name = nameMatch[1]!;
   const rest = nameMatch[2] ?? "";
   if (close && rest.trim() !== "") return null;
   const attrs: Record<string, string> = {};
   if (!close) {
-    const re = /([_A-Za-z][_A-Za-z0-9]*)="([^"]*)"/g;
+    const re = /([_A-Za-z][_A-Za-z0-9-]*)="([^"]*)"/g;
     let last = 0;
     for (const match of rest.matchAll(re)) {
       const index = match.index ?? 0;
       if (rest.slice(last, index).trim() !== "") return null;
       const key = match[1]!;
-      if (key in attrs || /[&<>]/.test(match[2]!)) return null;
-      attrs[key] = match[2]!;
+      const raw = match[2]!;
+      if (key in attrs || /[<>]/.test(raw) || ENTITY_RE.test(raw)) return null;
+      attrs[key] = decodeEntities(raw);
       last = index + match[0].length;
     }
     if (rest.slice(last).trim() !== "") return null;
@@ -97,10 +99,17 @@ function nextTag(body: string, from: number): { tag: Tag; text: string; next: nu
   return { tag, text: body.slice(from, start), next: end + 1 };
 }
 
-function sameKeys(attrs: Record<string, string>, keys: readonly string[]): boolean {
-  const got = Object.keys(attrs).sort();
-  const want = [...keys].sort();
-  return got.length === want.length && got.every((key, i) => key === want[i]);
+function decodeEntities(value: string): string {
+  return value.replace(/&(?:(amp|lt|gt|quot|apos)|#(\d+)|#x([\da-fA-F]+));/g, (_all, name: string, dec: string, hex: string) => {
+    if (name === "amp") return "&";
+    if (name === "lt") return "<";
+    if (name === "gt") return ">";
+    if (name === "quot") return '"';
+    if (name === "apos") return "'";
+    const code = dec ? Number(dec) : Number.parseInt(hex, 16);
+    if (!Number.isInteger(code) || code <= 0 || code > 0x10ffff) return "";
+    return String.fromCodePoint(code);
+  });
 }
 
 function num(value: string | undefined, min: number, max: number): number | null {
@@ -176,7 +185,6 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
 
   let callsign = "";
   let remarks = "";
-  const seen = new Set<string>();
   for (;;) {
     const child = nextTag(body, cursor);
     if (!child) return { ok: false, reason: "detail" };
@@ -186,8 +194,6 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
       break;
     }
     if (child.text.trim() !== "" || child.tag.close) return { ok: false, reason: "detail" };
-    if (seen.has(child.tag.name)) return { ok: false, reason: "detail" };
-    seen.add(child.tag.name);
     if (child.tag.name === "contact") {
       if (!child.tag.empty && skipElement(body, child) === null) return { ok: false, reason: "callsign" };
       const name = child.tag.attrs.callsign ?? "";
@@ -198,16 +204,11 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
         cursor = child.next;
         continue;
       }
-      if (Object.keys(child.tag.attrs).length !== 0) return { ok: false, reason: "remarks" };
       const close = nextTag(body, child.next);
       if (!close || !close.tag.close || close.tag.name !== "remarks") return { ok: false, reason: "remarks" };
-      remarks = close.text;
+      remarks = decodeEntities(close.text);
       if (!REMARK_RE.test(remarks)) return { ok: false, reason: "remarks" };
       cursor = close.next;
-    } else if (child.tag.name === "precisionlocation" || child.tag.name === "status") {
-      if (!allowedLeaf(child.tag)) return { ok: false, reason: "detail" };
-      if (!child.tag.empty && skipElement(body, child) === null) return { ok: false, reason: "detail" };
-      cursor = child.tag.empty ? child.next : skipElement(body, child) ?? child.next;
     } else {
       const next = skipElement(body, child);
       if (next === null) return { ok: false, reason: "detail" };
@@ -252,11 +253,3 @@ function skipElement(body: string, open: { tag: Tag; next: number }): number | n
   return cursor;
 }
 
-function allowedLeaf(tag: Tag): boolean {
-  if (tag.name === "status") {
-    const battery = tag.attrs.battery;
-    return sameKeys(tag.attrs, battery === undefined ? [] : ["battery"]) && (battery === undefined || num(battery, 0, 100) !== null);
-  }
-  const keys = Object.keys(tag.attrs);
-  return keys.every((key) => key === "altsrc" || key === "geopointsrc") && keys.every((key) => /^[A-Za-z0-9_-]{1,24}$/.test(tag.attrs[key] ?? ""));
-}

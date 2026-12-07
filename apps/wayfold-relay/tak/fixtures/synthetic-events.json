@@ -98,7 +98,7 @@
     },
     {
       "name": "battery-high",
-      "expect": "detail",
+      "expect": "accept",
       "xml": "<?xml version=\"1.0\" encoding=\"UTF-8\"?><event version=\"2.0\" uid=\"lab-marker-01\" type=\"b-m-p\" time=\"2026-11-28T18:00:00Z\" start=\"2026-11-28T18:00:00Z\" stale=\"2026-11-28T18:05:00Z\" how=\"h-e\"><point lat=\"0.100000\" lon=\"0.100000\"/><detail><contact callsign=\"LAB-MARKER-01\"/><remarks>FICTIONAL LAB MARKER</remarks><status battery=\"140\"/></detail></event>"
     },
     {

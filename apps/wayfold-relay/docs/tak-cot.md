@@ -5,7 +5,7 @@ Modulo applicativo per eventi CoT sintetici di laboratorio. Non è un tunnel IP.
 ## Decisioni
 
 - Si accetta XML CoT, un evento per messaggio, al massimo 4096 byte. I controlli `t-` restano fuori.
-- Passano gli eventi reali già registrati in WinTAK: posizione, marker e simboli, con il loro uid, callsign e dettaglio. Il tipo `a-h` non è più scartato. La durata non ha un tetto: un marker con `stale` a 365 giorni passa. Si scarta solo uno `stale` già nel passato, o precedente a `time`.
+- Passano gli eventi reali già registrati in WinTAK: posizione, marker e simboli, con il loro uid, callsign e dettaglio. Il tipo `a-h` non è più scartato. La durata non ha un tetto: un marker con `stale` a 365 giorni passa. Si scarta solo uno `stale` già nel passato, o precedente a `time`. Il dettaglio del marker resta nel messaggio: `status readiness`, icona, più `link`, `precisionlocation` con `???` e `_flow-tags_`.
 - Il Diodo trasporta l'evento in una busta esistente con tipo `application/x-wf-cot`. Il ricevitore valida di nuovo.
 - Sul PC che trasmette, `tak/cot-sink.mjs` legge il multicast CoT e la pagina TX lo mette nel QR. Sul PC che riceve, lo stesso processo lo rimanda a `127.0.0.1:4242`.
 - NFFI 1.4 usa la scheda accanto e `tak/nffi-sink.mjs`. L'ingresso è TCP o UDP `127.0.0.1:5527`; la consegna è TCP `127.0.0.1:5528`. Un messaggio con più track viene diviso, una track per QR. Non viene tradotto in CoT.

@@ -133,7 +133,13 @@ export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
     const inbound = createSocket({ type: "udp4", reuseAddr: true });
     inbound.on("message", (msg) => {
       const text = msg.toString("utf8").replace(/\0+$/g, "").trim();
-      if (!text || !reviewLabCot(text, Date.now()).ok) return;
+      if (!text) return;
+      const verdict = reviewLabCot(text, Date.now());
+      if (!verdict.ok) {
+        const uid = /uid="([^"]{0,80})"/.exec(text)?.[1] ?? "";
+        console.error(`CoT rifiutato (${verdict.reason}) ${uid}`);
+        return;
+      }
       const frame = serverFrame(text);
       for (const client of live) {
         try {
