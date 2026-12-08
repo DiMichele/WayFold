@@ -125,9 +125,10 @@ export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
       return;
     }
     handleReplay(socket, head, (text) => {
-      if (!reviewLabCot(text).ok) return false;
+      const verdict = reviewLabCot(text);
+      if (!verdict.ok) return false;
       return new Promise((resolve) => {
-        udp.send(Buffer.from(text), TARGET_PORT, TARGET_HOST, (error) => resolve(!error));
+        udp.send(Buffer.from(verdict.xml), TARGET_PORT, TARGET_HOST, (error) => resolve(!error));
       });
     });
   });
@@ -148,11 +149,11 @@ export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
       const verdict = reviewLabCot(text, Date.now());
       if (!verdict.ok) {
         const hint = verdict.detail ? `: ${verdict.detail}` : "";
-        const uid = /\buid=["']([A-Za-z0-9_.:-]{1,128})["']/.exec(text)?.[1];
-        console.error(`CoT rifiutato (${verdict.reason}${hint})${uid ? ` uid=${uid}` : ""}`);
+        const uid = /\buid\s*=\s*(["'])([A-Za-z0-9_.:-]{1,128})\1/.exec(text)?.[2];
+        console.error(`CoT rifiutato (${verdict.reason}${hint})${uid ? ` uid=${uid}` : ""}; ${msg.length} byte`);
         return;
       }
-      const frame = serverFrame(text);
+      const frame = serverFrame(verdict.xml);
       for (const client of live) {
         try {
           client.write(frame);

@@ -17,7 +17,7 @@ export interface ValidateOptions {
 }
 
 export type CotVerdict =
-  | { ok: true; event: LabEvent }
+  | { ok: true; event: LabEvent; xml: string }
   | { ok: false; reason: string; detail?: string };
 
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
@@ -41,21 +41,50 @@ export function validateCot(xml: string, options: ValidateOptions): CotVerdict {
   const encoded = new TextEncoder().encode(xml);
   if (encoded.length > MAX_COT_BYTES) return { ok: false, reason: "size" };
   if (encoded[0] === 0xbf) return { ok: false, reason: "protobuf" };
-  if (/<!|<!\[/.test(xml) || ENTITY_RE.test(xml)) return { ok: false, reason: "entity" };
   let body = xml.trim();
-  if (body.startsWith("<?xml")) {
+  let decl = "";
+  if (/^<\?xml(?=[ \t\r\n?]|$)/.test(body)) {
     const end = body.indexOf("?>");
     if (end < 0) return { ok: false, reason: "xml", detail: "dichiarazione XML non chiusa" };
-    const decl = body.slice(0, end + 2);
+    decl = body.slice(0, end + 2);
     if (!XML_DECL.test(decl)) {
       return { ok: false, reason: "xml", detail: "dichiarazione non compatibile con XML 1.0 UTF-8" };
     }
     body = body.slice(end + 2).trim();
   }
   if (body.includes("<?")) {
-    return { ok: false, reason: "xml", detail: "istruzione di elaborazione non supportata" };
+    const cleaned = stripInstructions(body);
+    if (!cleaned.ok) return cleaned;
+    body = cleaned.body.trim();
+    xml = decl ? `${decl}\n${body}` : body;
   }
-  return parseEvent(body, options);
+  if (body.includes("<!") || ENTITY_RE.test(body)) return { ok: false, reason: "entity" };
+  return parseEvent(body, options, xml);
+}
+
+/** Skip XML processing instructions in content, never inside a markup tag. */
+function stripInstructions(body: string): { ok: true; body: string } | Extract<CotVerdict, { ok: false }> {
+  let cursor = 0;
+  let keepFrom = 0;
+  let cleaned = "";
+  for (;;) {
+    const at = body.indexOf("<", cursor);
+    if (at < 0) return { ok: true, body: cleaned + body.slice(keepFrom) };
+    if (body.startsWith("<!", at)) return { ok: false, reason: "entity" };
+    if (body.startsWith("<?", at)) {
+      const end = body.indexOf("?>", at + 2);
+      if (end < 0) return { ok: false, reason: "xml", detail: "istruzione di elaborazione non chiusa" };
+      const target = /^([_A-Za-z:][_A-Za-z0-9.:-]*)(?=[ \t\r\n]|$)/.exec(body.slice(at + 2, end))?.[1];
+      if (!target) return { ok: false, reason: "xml", detail: "istruzione di elaborazione non valida" };
+      if (target.toLowerCase() === "xml") return { ok: false, reason: "xml", detail: "dichiarazione XML fuori posto" };
+      cleaned += body.slice(keepFrom, at);
+      keepFrom = cursor = end + 2;
+    } else {
+      const end = tagEnd(body, at);
+      if (end < 0) return { ok: false, reason: "xml", detail: "tag XML non valido" };
+      cursor = end + 1;
+    }
+  }
 }
 
 interface Tag {
@@ -70,21 +99,21 @@ function parseTag(source: string): Tag | null {
   const close = source.startsWith("</");
   const empty = source.endsWith("/>");
   const inner = source.slice(close ? 2 : 1, empty ? -2 : -1).trim();
-  const nameMatch = /^([_A-Za-z][_A-Za-z0-9-]*)([\s\S]*)$/.exec(inner);
+  const nameMatch = /^([_A-Za-z:][_A-Za-z0-9.:-]*)([\s\S]*)$/.exec(inner);
   if (!nameMatch) return null;
   const name = nameMatch[1]!;
   const rest = nameMatch[2] ?? "";
   if (close && rest.trim() !== "") return null;
-  const attrs: Record<string, string> = {};
+  const attrs: Record<string, string> = Object.create(null);
   if (!close) {
-    const re = /[ \t\r\n]+([_A-Za-z][_A-Za-z0-9-]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/g;
+    const re = /[ \t\r\n]+([_A-Za-z:][_A-Za-z0-9.:-]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/g;
     let last = 0;
     for (const match of rest.matchAll(re)) {
       const index = match.index ?? 0;
       if (index !== last) return null;
       const key = match[1]!;
       const raw = (match[2] ?? match[3])!;
-      if (key in attrs || /[<>]/.test(raw) || ENTITY_RE.test(raw)) return null;
+      if (key in attrs || raw.includes("<") || ENTITY_RE.test(raw)) return null;
       attrs[key] = decodeEntities(raw);
       last = index + match[0].length;
     }
@@ -93,10 +122,26 @@ function parseTag(source: string): Tag | null {
   return { name, attrs, empty, close };
 }
 
+function tagEnd(body: string, start: number): number {
+  let quote = "";
+  for (let i = start + 1; i < body.length; i++) {
+    const char = body[i]!;
+    if (char === "<") return -1;
+    if (quote) {
+      if (char === quote) quote = "";
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (char === ">") {
+      return i;
+    }
+  }
+  return -1;
+}
+
 function nextTag(body: string, from: number): { tag: Tag; text: string; next: number } | null {
   const start = body.indexOf("<", from);
   if (start < 0) return null;
-  const end = body.indexOf(">", start);
+  const end = tagEnd(body, start);
   if (end < 0) return null;
   const tag = parseTag(body.slice(start, end + 1));
   if (!tag) return null;
@@ -123,10 +168,14 @@ function num(value: string | undefined, min: number, max: number): number | null
   return n;
 }
 
-function parseEvent(body: string, options: ValidateOptions): CotVerdict {
+function parseEvent(body: string, options: ValidateOptions, xml: string): CotVerdict {
+  if (!body.startsWith("<")) return { ok: false, reason: "event", detail: "il payload non inizia con un tag XML" };
   const event = nextTag(body, 0);
-  if (!event || event.text.trim() !== "" || event.tag.close || event.tag.empty || event.tag.name !== "event") {
+  if (!event || event.tag.close || event.tag.empty) {
     return { ok: false, reason: "event", detail: "apertura <event> non valida" };
+  }
+  if (event.tag.name !== "event") {
+    return { ok: false, reason: "event", detail: `radice inattesa: <${event.tag.name.slice(0, 40)}>` };
   }
   const attrs = event.tag.attrs;
   for (const key of ["version", "uid", "type", "time", "start", "stale", "how"]) {
@@ -229,6 +278,7 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
   }
   return {
     ok: true,
+    xml,
     event: {
       uid: attrs.uid ?? "",
       type: attrs.type ?? "",

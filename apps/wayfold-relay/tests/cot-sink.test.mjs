@@ -104,6 +104,38 @@ test("a marker can use a UTF-8 declaration with standalone no and single quotes"
   });
 });
 
+test("the live and replay bridge can forward a marker without XML processing instructions", () => {
+  const marker = syntheticXml(NOW).replace(
+    '<event version="2.0"',
+    '<event xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="CoT.xsd" version="2.0"',
+  );
+  const xml = marker
+    .replace("?><event", '?><?xml-stylesheet type="text/xsl" href="style.xsl?a=1&b=2"?><event')
+    .replace("<detail>", "<detail><?WinTAK metadata?>")
+    .replace("</event>", "</event><?WinTAK end?>");
+  const verdict = reviewLabCot(xml, NOW);
+  assert.equal(verdict.ok, true, verdict.ok ? "" : verdict.detail);
+  assert.equal(verdict.event.uid, "lab-marker-01");
+  assert.equal(verdict.xml.replace("?>\n", "?>"), marker);
+  const forwarded = reviewLabCot(verdict.xml, NOW);
+  assert.deepEqual(forwarded, verdict);
+
+  const withoutDeclaration = marker.replace(/^<\?xml[^?]*\?>/, "");
+  const prefixed = reviewLabCot(`<?xml-stylesheet href="style.xsl"?>${withoutDeclaration}`, NOW);
+  assert.equal(prefixed.ok, true);
+  assert.equal(prefixed.xml, withoutDeclaration);
+
+  assert.equal(reviewLabCot(`${marker}${marker}`, NOW).detail, "dichiarazione XML fuori posto");
+  assert.equal(reviewLabCot(`${marker}<?WinTAK unclosed`, NOW).reason, "xml");
+  assert.equal(reviewLabCot(marker.replace('version="2.0"', 'version="2.<?ignore?>0"'), NOW).reason, "xml");
+  assert.equal(reviewLabCot(marker.replace("<event", "<!DOCTYPE event><event"), NOW).reason, "entity");
+});
+
+test("root diagnostics distinguish non-XML payloads and XML other than CoT", () => {
+  assert.equal(reviewLabCot("payload", NOW).detail, "il payload non inizia con un tag XML");
+  assert.equal(reviewLabCot("<other></other>", NOW).detail, "radice inattesa: <other>");
+});
+
 test("the live outlet frames full CoT events and measures UTF-8 bytes", () => {
   for (const text of ["x".repeat(125), "x".repeat(126), "\u00e8".repeat(64), syntheticXml(NOW)]) {
     const bytes = Buffer.from(text);
