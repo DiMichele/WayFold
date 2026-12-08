@@ -26,7 +26,7 @@ test("multicast validates the datagram before text decoding", () => {
   const packet = Buffer.from(`\ufeff${marker}\0\0`, "utf8");
   assert.deepEqual(reviewCotDatagram(packet, NOW), reviewLabCot(marker, NOW));
 
-  const protobuf = Buffer.concat([Buffer.from([0xbf, 0x01, 0xbf, 0x0a]), Buffer.from('<link uid="from-detail"/>')]);
+  const protobuf = Buffer.concat([Buffer.from([0xbf, 0x02, 0xbf, 0x0a]), Buffer.from('<link uid="from-detail"/>')]);
   assert.deepEqual(reviewCotDatagram(protobuf, NOW), { ok: false, reason: "protobuf" });
   assert.deepEqual(reviewCotDatagram(Buffer.from([0xff, 0xfe, 0x3c, 0x00]), NOW), { ok: false, reason: "encoding" });
   assert.deepEqual(reviewCotDatagram(Buffer.alloc(2), NOW), { ok: false, reason: "empty" });
@@ -41,7 +41,7 @@ test("mixed multicast publishes XML, logs protobuf once and still reports malfor
     info: (message) => info.push(message),
     error: (message) => errors.push(message),
   });
-  const protobuf = Buffer.from([0xbf, 0x01, 0xbf, 0x0a]);
+  const protobuf = Buffer.from([0xbf, 0x02, 0xbf, 0x0a]);
   const marker = syntheticXml(NOW);
   intake(protobuf, NOW);
   intake(Buffer.from(marker), NOW);
@@ -52,6 +52,74 @@ test("mixed multicast publishes XML, logs protobuf once and still reports malfor
   assert.match(info[0], /TAK Protobuf/);
   assert.equal(errors.length, 1);
   assert.match(errors[0], /apertura <event> non valida/);
+});
+
+function varint(value) {
+  let number = BigInt(value);
+  const bytes = [];
+  while (number >= 128n) {
+    bytes.push(Number(number & 127n) | 128);
+    number >>= 7n;
+  }
+  return Buffer.from([...bytes, Number(number)]);
+}
+
+function bytesField(field, value) {
+  const bytes = Buffer.from(value);
+  return Buffer.concat([varint(field * 8 + 2), varint(bytes.length), bytes]);
+}
+
+function doubleField(field, value) {
+  const bytes = Buffer.alloc(8);
+  bytes.writeDoubleLE(value);
+  return Buffer.concat([varint(field * 8 + 1), bytes]);
+}
+
+const meshHeader = Buffer.from([0xbf, 0x01, 0xbf]);
+const control = bytesField(1, Buffer.from([8, 1]));
+const YEAR = 365 * 86400000;
+
+function meshMarker({ now = NOW, type = "b-m-p-s-m", raw = '<usericon iconsetpath="spotmap"/><remarks>punto</remarks>' } = {}) {
+  const contact = bytesField(2, bytesField(2, 'LAB & "MARKER"'));
+  const track = bytesField(7, Buffer.concat([doubleField(1, 0.25), doubleField(2, 0)]));
+  const detail = bytesField(15, Buffer.concat([bytesField(1, raw), contact, track]));
+  const event = Buffer.concat([
+    bytesField(1, type), bytesField(5, "mesh-test-01"),
+    varint(6 * 8), varint(now), varint(7 * 8), varint(now), varint(8 * 8), varint(now + YEAR),
+    bytesField(9, "h-e"), doubleField(10, 0.1), doubleField(11, 0.2), detail,
+  ]);
+  return Buffer.concat([meshHeader, control, bytesField(2, event)]);
+}
+
+test("Mesh v1 enters the existing XML path, preserving marker identity, lifetime, and detail", () => {
+  const packet = meshMarker();
+  assert.equal(packet.at(-1), 0, "valid Protobuf can end in a zero byte");
+  const verdict = reviewCotDatagram(packet, NOW);
+  assert.equal(verdict.ok, true, JSON.stringify(verdict));
+  assert.equal(verdict.event.uid, "mesh-test-01");
+  assert.equal(verdict.event.type, "b-m-p-s-m");
+  assert.equal(verdict.event.stale, new Date(NOW + YEAR).toISOString());
+  assert.equal(verdict.event.callsign, 'LAB & "MARKER"');
+  assert.equal(verdict.event.remarks, "punto");
+  assert.match(verdict.xml, /<usericon iconsetpath="spotmap"\/>/);
+  assert.match(verdict.xml, /<track speed="0.25" course="0"\/>/);
+  assert.deepEqual(reviewLabCot(verdict.xml, NOW), verdict);
+  const output = [];
+  const intake = createCotIntake((message) => output.push(message));
+  intake(packet, NOW);
+  intake(Buffer.concat([meshHeader, control]), NOW);
+  assert.deepEqual(output, [verdict.xml]);
+});
+
+test("Mesh v1 skips controls and rejects malformed, expired or disallowed events", () => {
+  assert.equal(reviewCotDatagram(Buffer.concat([meshHeader, control]), NOW).reason, "control");
+  assert.equal(reviewCotDatagram(meshMarker().subarray(0, -1), NOW).reason, "protobuf-invalid");
+  assert.equal(reviewCotDatagram(meshMarker({ type: "t-x" }), NOW).reason, "type");
+  assert.equal(reviewCotDatagram(meshMarker(), NOW + YEAR).ok, false);
+  assert.equal(reviewCotDatagram(meshMarker({ raw: "<outer><inner></wrong></outer>" }), NOW).reason, "detail");
+  const rawContact = reviewCotDatagram(meshMarker({ raw: '<contact callsign="OPAQUE"/>' }), NOW);
+  assert.equal(rawContact.event.callsign, "OPAQUE");
+  assert.equal((rawContact.xml.match(/<contact/g) ?? []).length, 1);
 });
 
 function clientText(text) {

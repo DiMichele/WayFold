@@ -7,6 +7,7 @@ import { createServer } from "node:http";
 import { createSocket } from "node:dgram";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_ALLOW } from "./allowlist.ts";
+import { decodeMeshCot, isMeshCot } from "./mesh-cot.mjs";
 import { validateCot, validateCotBytes } from "./validate.ts";
 
 const PORT = 8787;
@@ -32,6 +33,10 @@ export function reviewLabCot(xml, now = Date.now()) {
 
 /** Preserve the binary header until validation; multicast XML may have trailing NUL padding. */
 export function reviewCotDatagram(bytes, now = Date.now()) {
+  if (isMeshCot(bytes)) {
+    const decoded = decodeMeshCot(bytes);
+    return decoded.ok ? reviewLabCot(decoded.xml, now) : decoded;
+  }
   let end = bytes.length;
   while (end > 0 && bytes[end - 1] === 0) end--;
   return validateCotBytes(bytes.subarray(0, end), { now, allow: DEFAULT_ALLOW });
@@ -46,11 +51,11 @@ export function createCotIntake(publish, logger = console) {
     } else if (verdict.reason === "protobuf") {
       if (!noticedProtobuf) {
         noticedProtobuf = true;
-        logger.info("CoT: rilevato TAK Protobuf sul multicast; Relay inoltra solo CoT XML.");
+        logger.info("CoT: ignorato formato TAK Protobuf diverso da Mesh v1.");
       }
-    } else if (verdict.reason !== "empty") {
+    } else if (verdict.reason !== "empty" && verdict.reason !== "control") {
       const hint = verdict.detail ? `: ${verdict.detail}` : "";
-      const uid = verdict.reason === "encoding" || verdict.reason === "size"
+      const uid = isMeshCot(msg) || verdict.reason === "encoding" || verdict.reason === "size"
         ? undefined
         : /\buid\s*=\s*(["'])([A-Za-z0-9_.:-]{1,128})\1/.exec(msg.toString("utf8"))?.[2];
       logger.error(`CoT rifiutato (${verdict.reason}${hint})${uid ? ` uid=${uid}` : ""}; ${msg.length} byte`);

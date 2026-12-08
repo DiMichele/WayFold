@@ -4,7 +4,7 @@ Modulo applicativo per eventi CoT sintetici di laboratorio. Non è un tunnel IP.
 
 ## Decisioni
 
-- Si accetta XML CoT, un evento per messaggio, al massimo 4096 byte. I controlli `t-` restano fuori.
+- Il ponte multicast accetta CoT XML e TAK Protobuf Mesh v1, che converte in CoT XML. Il trasporto ottico resta XML, un evento per messaggio, al massimo 4096 byte.
 - Il ponte rimuove le istruzioni di elaborazione XML opzionali prima di inoltrare il CoT. Le DTD e le dichiarazioni XML fuori posto restano escluse.
 - Passano gli eventi reali già registrati in WinTAK: posizione, marker e simboli, con il loro uid, callsign e dettaglio. Il tipo `a-h` non è più scartato. La durata non ha un tetto: un marker con `stale` a 365 giorni passa. Si scarta solo uno `stale` già nel passato, o precedente a `time`. Il dettaglio del marker resta nel messaggio: `status readiness`, icona, più `link`, `precisionlocation` con `???` e `_flow-tags_`.
 - Il Diodo trasporta l'evento in una busta esistente con tipo `application/x-wf-cot`. Il ricevitore valida di nuovo.
@@ -17,7 +17,7 @@ Modulo applicativo per eventi CoT sintetici di laboratorio. Non è un tunnel IP.
 
 ## Limiti
 
-- Nessun TAK Server. Sul multicast, i datagrammi TAK Protobuf sono riconosciuti e saltati, con un solo avviso per avvio del ponte. I marker inoltrati devono essere emessi come CoT XML; i controlli `t-` restano esclusi.
+- Nessun TAK Server o Protobuf Stream. I messaggi di controllo senza evento e gli eventi di tipo `t-` restano esclusi.
 - WinTAK-CIV 5.8 ascolta il CoT su `0.0.0.0:4242`. Nel suo URI l'host è un gruppo multicast, non l'indirizzo di bind: `udp://127.0.0.1:4242` fallisce con WSA 10049.
 - Il profilo Optical Network porta i marker nei due sensi sullo stesso collegamento: ogni WinTAK riceve quelli dell'altro. Il canale `cot` resta aperto insieme alla navigazione.
 - La misura da schermo a fotocamera non è stata eseguita. Il report di laboratorio è `lab/tak-civ/verification-report.md`.

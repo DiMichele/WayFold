@@ -46,15 +46,16 @@ non serve aprirla nel firewall. Usa WayFold dal browser dello stesso PC,
 all'indirizzo localhost aperto dal launcher.
 
 • Solo andata: sul primo PC scegli Diodo > Trasmetti > CoT. Sul secondo scegli
-  Diodo > Ricevi e inquadra il primo schermo.
+  Diodo > Ricevi > Avvia ascolto e inquadra il primo schermo. Per invertire il
+  verso, scambia i ruoli e avvia l'ascolto sul nuovo ricevitore.
 • Andata e ritorno: scegli Rete > CoT su entrambi i PC; sul primo scegli
   Condividi, sul secondo Collegati. Premi Avvia su entrambi. Ogni webcam
   deve inquadrare lo schermo dell'altro PC. Confronta il codice e conferma
   con Autorizza sul primo PC. Non usare la scheda Web per lo scambio CoT.
 
-L'ingresso live si basa sugli eventi CoT XML effettivamente emessi sul multicast
-locale. Non converte Protobuf, non inoltra automaticamente ciò che WinTAK ha
-solo ricevuto dalla VPN e non trasferisce lo storico: per KML/KMZ usa Diodo >
+L'ingresso live accetta eventi CoT XML e TAK Protobuf Mesh v1 emessi sul
+multicast locale; via QR passa sempre CoT XML. Non inoltra automaticamente ciò
+che WinTAK ha solo ricevuto dalla VPN e non trasferisce lo storico: per KML/KMZ usa Diodo >
 File e importa il file ricevuto in WinTAK. Per la prima prova usa un marker
 fittizio distinto per ciascun PC e verifica la comparsa sulla mappa opposta.
 NFFI 1.4

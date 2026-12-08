@@ -15,7 +15,7 @@ import { PORTABLE_FILENAME, writePortableHtml } from "./build-portable.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const targetZip = path.join(root, "WayFold-Relay-offline.zip");
 const staging = path.join(root, ".offline-staging");
-const takFiles = ["cot-sink.mjs", "nffi-sink.mjs", "allowlist.ts", "validate.ts", "nffi.ts"];
+const takFiles = ["cot-sink.mjs", "mesh-cot.mjs", "nffi-sink.mjs", "allowlist.ts", "validate.ts", "nffi.ts"];
 const NODE_VERSION = "v22.14.0";
 const NODE_URL = `https://nodejs.org/dist/${NODE_VERSION}/node-${NODE_VERSION}-win-x64.zip`;
 

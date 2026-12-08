@@ -297,13 +297,16 @@ function parseEvent(body: string, options: ValidateOptions, xml: string): CotVer
 
 function skipElement(body: string, open: { tag: Tag; next: number }): number | null {
   if (open.tag.empty) return open.next;
-  let depth = 1;
+  const stack = [open.tag.name];
   let cursor = open.next;
-  while (depth > 0) {
+  while (stack.length > 0) {
     const next = nextTag(body, cursor);
     if (!next) return null;
-    if (!next.tag.close && !next.tag.empty) depth += 1;
-    if (next.tag.close) depth -= 1;
+    if (next.tag.close) {
+      if (stack.pop() !== next.tag.name) return null;
+    } else if (!next.tag.empty) {
+      stack.push(next.tag.name);
+    }
     cursor = next.next;
   }
   return cursor;
