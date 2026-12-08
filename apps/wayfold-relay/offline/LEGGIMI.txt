@@ -54,10 +54,21 @@ all'indirizzo localhost aperto dal launcher.
   con Autorizza sul primo PC. Non usare la scheda Web per lo scambio CoT.
 
 L'ingresso live accetta eventi CoT XML e TAK Protobuf Mesh v1 emessi sul
-multicast locale; via QR passa sempre CoT XML. Non inoltra automaticamente ciò
-che WinTAK ha solo ricevuto dalla VPN e non trasferisce lo storico: per KML/KMZ usa Diodo >
-File e importa il file ricevuto in WinTAK. Per la prima prova usa un marker
-fittizio distinto per ciascun PC e verifica la comparsa sulla mappa opposta.
+multicast locale; via QR passa sempre CoT XML. Non trasferisce lo storico:
+per KML/KMZ usa Diodo > File e importa il file ricevuto in WinTAK.
+
+ATAK VIA VPN (OPZIONALE)
+-----------------------
+Per ATAK → VPN → WinTAK1 → WayFold → WinTAK2, l'adattatore VPN su
+WinTAK1 deve consegnare a WinTAK come prima e inviare anche una copia di
+ogni evento CoT XML in ingresso a UDP 127.0.0.1:4246 (un evento per
+datagramma). L'adattatore è separato dal pacchetto. La porta 4246 è solo
+locale: ATAK mantiene la connessione VPN esistente e WinTAK2 non deve
+collegarsi alla VPN. Usa il Diodo per il solo invio o Rete > CoT per il
+collegamento ottico a due vie. Dopo aver avviato l'ascolto e la
+trasmissione, condividi da ATAK un nuovo marker di prova e verifica che
+compaia su entrambi i WinTAK.
+
 NFFI 1.4
 ---------
 Il BAT avvia anche il ponte NFFI, sulla stessa pagina del CoT. Il sistema

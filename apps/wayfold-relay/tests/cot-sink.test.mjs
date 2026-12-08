@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createSocket } from "node:dgram";
 import { readFileSync } from "node:fs";
-import { EventEmitter } from "node:events";
+import { EventEmitter, once } from "node:events";
 import { setImmediate } from "node:timers/promises";
-import { syntheticXml } from "../tak/event.ts";
+import { serializeEvent, syntheticEvent, syntheticXml } from "../tak/event.ts";
 import { MAX_COT_BYTES } from "../tak/validate.ts";
-import { createCotIntake, handleReplay, readClientText, reviewCotDatagram, reviewLabCot, serverFrame } from "../tak/cot-sink.mjs";
+import { createCotIntake, handleReplay, listenLocalCot, readClientText, reviewCotDatagram, reviewLabCot, serverFrame } from "../tak/cot-sink.mjs";
 
 const NOW = Date.parse("2026-11-28T18:00:00Z");
 
@@ -78,6 +79,44 @@ function doubleField(field, value) {
 const meshHeader = Buffer.from([0xbf, 0x01, 0xbf]);
 const control = bytesField(1, Buffer.from([8, 1]));
 const YEAR = 365 * 86400000;
+
+test("the VPN feeder accepts local positions and one-year markers through the live intake", async (t) => {
+  const now = Date.now();
+  const position = serializeEvent({ ...syntheticEvent(now, "vpn-position"), type: "a-f-G-U-C" });
+  const marker = serializeEvent({
+    ...syntheticEvent(now, "vpn-marker"),
+    type: "b-m-p-s-m",
+    stale: new Date(now + YEAR).toISOString(),
+    remarks: "Punto di attività",
+  });
+  const sent = [position, marker];
+  const published = [];
+  const done = Promise.withResolvers();
+  const intake = createCotIntake((xml) => {
+    published.push(xml);
+    if (published.length === sent.length) done.resolve();
+  });
+  const feeder = listenLocalCot(intake, 0);
+  const sender = createSocket("udp4");
+  const signal = AbortSignal.timeout(3000);
+  t.after(() => feeder.close());
+  t.after(() => sender.close());
+  await once(feeder, "listening", { signal });
+  t.assert.equal(feeder.address().address, "127.0.0.1");
+  const abort = () => done.reject(signal.reason);
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    for (const xml of sent) {
+      await new Promise((resolve, reject) => {
+        sender.send(xml, feeder.address().port, "127.0.0.1", (error) => error ? reject(error) : resolve());
+      });
+    }
+    await done.promise;
+    assert.deepEqual(published.sort(), sent.sort());
+  } finally {
+    signal.removeEventListener("abort", abort);
+  }
+});
 
 function meshMarker({ now = NOW, type = "b-m-p-s-m", raw = '<usericon iconsetpath="spotmap"/><remarks>punto</remarks>' } = {}) {
   const contact = bytesField(2, bytesField(2, 'LAB & "MARKER"'));

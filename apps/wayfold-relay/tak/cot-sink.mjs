@@ -1,5 +1,5 @@
 // Replays one laboratory CoT to WinTAK/ATAK on this machine.
-// Listens only on 127.0.0.1 and sends UDP only to 127.0.0.1:4242.
+// The browser and local feeder use loopback; the separate multicast sockets receive TAK broadcasts.
 // The page reaches it with the WebSocket the published CSP already allows.
 
 import { createHash } from "node:crypto";
@@ -11,6 +11,7 @@ import { decodeMeshCot, isMeshCot } from "./mesh-cot.mjs";
 import { validateCot, validateCotBytes } from "./validate.ts";
 
 const PORT = 8787;
+const LOCAL_INPUT_PORT = 4246;
 const TARGET_PORT = 4242;
 const TARGET_HOST = "127.0.0.1";
 const WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
@@ -61,6 +62,17 @@ export function createCotIntake(publish, logger = console) {
       logger.error(`CoT rifiutato (${verdict.reason}${hint})${uid ? ` uid=${uid}` : ""}; ${msg.length} byte`);
     }
   };
+}
+
+/** An optional local source, such as a bridge already receiving ATAK over VPN. */
+export function listenLocalCot(intake, port = LOCAL_INPUT_PORT) {
+  const inbound = createSocket("udp4");
+  inbound.on("message", (msg) => intake(msg));
+  inbound.on("error", (error) => console.error(`CoT locale ${TARGET_HOST}:${port}: ${error.message}`));
+  inbound.bind(port, TARGET_HOST, () => {
+    console.log(`CoT locale in ascolto su udp://${TARGET_HOST}:${inbound.address().port}`);
+  });
+  return inbound;
 }
 
 function acceptKey(key) {
@@ -179,6 +191,8 @@ export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
     console.log(`CoT sink on ws://${TARGET_HOST}:${PORT}/cot -> udp://${TARGET_HOST}:${TARGET_PORT}`);
     console.log(`CoT live on ws://${TARGET_HOST}:${PORT}/live`);
   });
+  const local = listenLocalCot(intake);
+  server.once("close", () => local.close());
   for (const source of [
     ["239.2.3.1", 6969],
     ["224.10.10.1", 17012],
