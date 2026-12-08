@@ -753,7 +753,7 @@ body[data-mode] .camera-choice .diode-fps-opt {
   overflow-wrap: anywhere;
 }
 
-body[data-mode] :is(#dr-panel, .workspace.net) .camera-choice .diode-fps-menu {
+body[data-mode] .workspace.net .camera-choice .diode-fps-menu {
   inset-inline: auto 0;
 }
 
@@ -912,24 +912,7 @@ body[data-mode] #camera-panel > #stats {
   grid-area: 2 / 1;
 }
 
-body[data-mode] #dr-camera .diode-video-live {
-  grid-area: 1 / 1;
-}
-
-body[data-mode] #dr-camera .preview,
-body[data-mode] #dr-camera #dr-progress {
-  grid-area: 2 / 1;
-}
-
-body[data-mode] #dr-camera #dr-tak {
-  grid-area: 3 / 1;
-}
-
-body[data-mode] #dr-camera #dr-nffi {
-  grid-area: 4 / 1;
-}
-
-body[data-mode] :is(#xfer-progress, #dr-progress) {
+body[data-mode] #xfer-progress {
   align-self: end;
   z-index: 4;
   width: auto;
@@ -946,15 +929,15 @@ body[data-mode] :is(#xfer-progress, #dr-progress) {
   backdrop-filter: blur(8px);
 }
 
-body[data-mode] :is(#xfer-progress, #dr-progress) :is(.xfer-state, .xfer-hint, .xfer-stats dt) {
+body[data-mode] #xfer-progress :is(.xfer-state, .xfer-hint, .xfer-stats dt) {
   color: #d5e0d8;
 }
 
-body[data-mode] :is(#xfer-progress, #dr-progress) :is(.xfer-pct, .xfer-stats dd) {
+body[data-mode] #xfer-progress :is(.xfer-pct, .xfer-stats dd) {
   color: #f6fbe8;
 }
 
-body[data-mode] :is(#xfer-progress, #dr-progress) .xfer-controls {
+body[data-mode] #xfer-progress .xfer-controls {
   pointer-events: auto;
 }
 
@@ -1121,6 +1104,98 @@ body[data-mode] #dx-panel:has(#dx-start:not([hidden])):has(#dx-nffi-start[hidden
   display: none;
 }
 
+/* Receive: keep the toolbar in normal flow above the same viewport in every state. */
+body[data-mode] #dr-panel {
+  width: min(100%, clamp(32rem, 76svh, 48rem));
+  margin-inline: auto;
+  gap: .75rem;
+}
+
+body[data-mode] .diode-rx-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .6rem clamp(.75rem, 2vw, 1.25rem);
+  padding: .65rem .75rem;
+  border: 1px solid var(--optic-card-line);
+  border-radius: .75rem;
+  background: var(--optic-field);
+}
+
+body[data-mode] .diode-rx-toolbar .diode-transport {
+  min-width: 0;
+  justify-content: flex-start;
+}
+
+body[data-mode] .diode-rx-toolbar .camera-choice .diode-fps-value {
+  height: 2.5rem;
+}
+
+body[data-mode] .diode-rx-toolbar .camera-choice .diode-fps-menu {
+  inset-inline: 0 auto;
+  width: 100%;
+  max-width: none;
+}
+
+body[data-mode] .diode-rx-viewport {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: clamp(12rem, 55svh, 33rem);
+}
+
+body[data-mode] #dr-intro {
+  min-height: 0;
+  color: var(--optic-muted);
+}
+
+body[data-mode] #dr-intro p {
+  margin: 0;
+  max-width: 34ch;
+  text-wrap: pretty;
+}
+
+body[data-mode] .diode-rx-monitor {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--optic-card-line);
+  border-radius: .75rem;
+}
+
+body[data-mode] .diode-rx-monitor #dr-preview {
+  border: 0;
+  border-radius: 0;
+  overflow: hidden;
+}
+
+body[data-mode] #dr-video {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  object-fit: contain;
+  border: 0;
+  border-radius: 0;
+}
+
+body[data-mode] #dr-progress {
+  gap: .45rem;
+  padding: .65rem .75rem;
+  border: 0;
+  border-block-start: 1px solid var(--optic-card-line);
+  border-radius: 0;
+  background: var(--optic-field);
+}
+
+body[data-mode] #dr-progress :is(.xfer-state, .xfer-pct) {
+  color: var(--optic-ink);
+}
+
+body[data-mode] #dr-state,
+body[data-mode] #dr-now {
+  min-width: 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 @media (width > 53rem) {
   body[data-mode] .view-diode #dx-panel:not([hidden]) {
     display: grid;
@@ -1159,37 +1234,6 @@ body[data-mode] #dx-panel:has(#dx-start:not([hidden])):has(#dx-nffi-start[hidden
   body[data-mode] #dx-panel .stage-wrap {
     grid-area: stage;
     align-self: start;
-  }
-
-  body[data-mode] .view-diode #dr-panel:has(#dr-camera:not([hidden])) {
-    display: grid;
-    grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
-    grid-template-areas:
-      "alert alert"
-      "actions actions"
-      "stage notes";
-    gap: 0 1rem;
-    align-items: start;
-  }
-
-  body[data-mode] #dr-panel > .banner {
-    grid-area: alert;
-  }
-
-  body[data-mode] #dr-panel:has(#dr-camera:not([hidden])) > .diode-block {
-    display: contents;
-  }
-
-  body[data-mode] #dr-panel:has(#dr-camera:not([hidden])) .diode-transport {
-    grid-area: actions;
-  }
-
-  body[data-mode] #dr-panel:has(#dr-camera:not([hidden])) :is(#dr-draft, #dr-now) {
-    grid-area: notes;
-  }
-
-  body[data-mode] #dr-panel:has(#dr-camera:not([hidden])) > #dr-camera {
-    grid-area: stage;
   }
 
   body[data-mode] :is(#dr-tak, #dr-nffi) {

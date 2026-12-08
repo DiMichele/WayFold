@@ -164,7 +164,11 @@ const VIEW = `
 
     <div class="diode-panel" id="dr-panel" hidden>
       <div class="banner banner--error" id="dr-error" hidden role="alert"></div>
-      <section class="diode-block">
+      <div class="diode-rx-toolbar">
+        <div class="diode-screen-group camera-choice">
+          <span class="layout-label" id="dr-camera-label" data-i18n="diode.camera.title">Camera</span>
+          <select id="dr-camera-select" data-camera-picker aria-labelledby="dr-camera-label"></select>
+        </div>
         <div class="xfer-actions diode-transport">
           <button type="button" id="dr-start" class="btn-primary" data-i18n="diode.rx.start">Start listening</button>
           <button type="button" id="dr-resume" class="btn-primary btn-icon-text" hidden>
@@ -175,25 +179,17 @@ const VIEW = `
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
             <span data-i18n="diode.stop">Stop</span>
           </button>
-          <div class="diode-screen-group camera-choice">
-            <span class="layout-label" id="dr-camera-label" data-i18n="net.camera">Camera</span>
-            <select id="dr-camera-select" data-camera-picker aria-labelledby="dr-camera-label"></select>
-          </div>
         </div>
-        <p class="diode-draft" id="dr-draft" hidden></p>
-        <p class="diode-now" id="dr-now" hidden></p>
-      </section>
-      <section class="diode-block" id="dr-camera" hidden>
-        <h2 data-i18n="diode.camera.title">Camera</h2>
-        <div class="camera-panel">
-          <div class="diode-video-live" hidden>
-            <h2 data-i18n="diode.video.title">Video</h2>
-            <div class="diode-video-stage">
-              <canvas id="dr-video-out" width="176" height="144"></canvas>
-              <p class="diode-video-wait" id="dr-video-wait" data-i18n="diode.video.waiting"></p>
-            </div>
-          </div>
-          <div class="preview" id="dr-preview">
+      </div>
+      <div class="diode-rx-viewport stage-placeholder card-inner" id="dr-intro">
+        <div class="placeholder-frame" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+        </div>
+        <p data-i18n="diode.rx.intro">Point the camera at the transmitting screen, then start listening.</p>
+      </div>
+      <div class="camera-panel" id="dr-camera" hidden>
+        <div class="diode-rx-monitor">
+          <div class="diode-rx-viewport preview" id="dr-preview">
             <video id="dr-video" muted playsinline></video>
           </div>
           <div class="xfer-progress" id="dr-progress">
@@ -203,21 +199,30 @@ const VIEW = `
             </div>
             <div class="progress progress--lg"><div id="dr-bar"></div></div>
           </div>
-          <section class="diode-block" id="dr-tak">
-            <h2 data-i18n="tak.markerTitle">Marker in Relay</h2>
-            <p class="layout-hint" data-i18n="tak.atak"></p>
-            <p class="layout-hint" id="dr-atak"></p>
-            <p class="layout-hint" id="dr-marker-empty" data-i18n="tak.markerEmpty"></p>
-            <ul class="tak-markers" id="dr-marker-list"></ul>
-          </section>
-          <section class="diode-block" id="dr-nffi">
-            <h2 data-i18n="nffi.markerTitle">Tracce NFFI</h2>
-            <p class="layout-hint" id="dr-nffi-hint"></p>
-            <p class="layout-hint" id="dr-nffi-empty" data-i18n="nffi.markerEmpty"></p>
-            <ul class="tak-markers" id="dr-nffi-list"></ul>
-          </section>
         </div>
-      </section>
+        <p class="diode-draft" id="dr-draft" hidden></p>
+        <p class="diode-now" id="dr-now" hidden></p>
+        <section class="diode-block diode-video-live" hidden>
+          <h2 data-i18n="diode.video.title">Video</h2>
+          <div class="diode-video-stage">
+            <canvas id="dr-video-out" width="176" height="144"></canvas>
+            <p class="diode-video-wait" id="dr-video-wait" data-i18n="diode.video.waiting"></p>
+          </div>
+        </section>
+        <section class="diode-block" id="dr-tak">
+          <h2 data-i18n="tak.markerTitle">Marker in Relay</h2>
+          <p class="layout-hint" data-i18n="tak.atak"></p>
+          <p class="layout-hint" id="dr-atak"></p>
+          <p class="layout-hint" id="dr-marker-empty" data-i18n="tak.markerEmpty"></p>
+          <ul class="tak-markers" id="dr-marker-list"></ul>
+        </section>
+        <section class="diode-block" id="dr-nffi">
+          <h2 data-i18n="nffi.markerTitle">Tracce NFFI</h2>
+          <p class="layout-hint" id="dr-nffi-hint"></p>
+          <p class="layout-hint" id="dr-nffi-empty" data-i18n="nffi.markerEmpty"></p>
+          <ul class="tak-markers" id="dr-nffi-list"></ul>
+        </section>
+      </div>
     </div>
 
   </div>
