@@ -25,7 +25,7 @@ const ALLOWED_ORIGIN = new Set([
   "https://localhost:5173",
 ]);
 
-/** Same laboratory gate as the optical receiver. One symbol, 1536 bytes, synthetic only. */
+/** Same CoT validation as the optical receiver. */
 export function reviewLabCot(xml, now = Date.now()) {
   return validateCot(xml, { now, allow: DEFAULT_ALLOW });
 }
@@ -73,6 +73,28 @@ export function serverFrame(text) {
   return Buffer.concat([header, payload]);
 }
 
+/** A replay connection accepts exactly one request, including bytes in the HTTP upgrade head. */
+export function handleReplay(socket, head, deliver) {
+  let buffer = Buffer.alloc(0);
+  const receive = (chunk) => {
+    buffer = Buffer.concat([buffer, chunk]);
+    const frame = readClientText(buffer);
+    if (!frame) return;
+    socket.off("data", receive);
+    buffer = null;
+    const reply = (ok) => {
+      if (socket.writable && !socket.destroyed) socket.end(serverFrame(ok ? "ok" : "no"));
+    };
+    if (frame.error) {
+      reply(false);
+      return;
+    }
+    Promise.resolve().then(() => deliver(frame.text)).then(reply, () => reply(false));
+  };
+  socket.on("data", receive);
+  if (head.length) receive(head);
+}
+
 export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
   const udp = createSocket("udp4");
   const live = new Set();
@@ -80,7 +102,8 @@ export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
     res.writeHead(404);
     res.end();
   });
-  server.on("upgrade", (req, socket) => {
+  server.on("upgrade", (req, socket, head) => {
+    socket.on("error", () => socket.destroy());
     const origin = req.headers.origin || "";
     const key = req.headers["sec-websocket-key"];
     const path = req.url || "";
@@ -99,24 +122,12 @@ export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
       live.add(socket);
       const drop = () => live.delete(socket);
       socket.on("close", drop);
-      socket.on("error", drop);
       return;
     }
-    let buffer = Buffer.alloc(0);
-    socket.on("data", (chunk) => {
-      buffer = Buffer.concat([buffer, chunk]);
-      const frame = readClientText(buffer);
-      if (!frame) return;
-      const verdict = frame.error ? { ok: false } : reviewLabCot(frame.text);
-      const answer = verdict.ok ? "ok" : "no";
-      if (!verdict.ok) {
-        socket.write(serverFrame(answer));
-        socket.end();
-        return;
-      }
-      udp.send(Buffer.from(frame.text), TARGET_PORT, TARGET_HOST, (error) => {
-        socket.write(serverFrame(error ? "no" : answer));
-        socket.end();
+    handleReplay(socket, head, (text) => {
+      if (!reviewLabCot(text).ok) return false;
+      return new Promise((resolve) => {
+        udp.send(Buffer.from(text), TARGET_PORT, TARGET_HOST, (error) => resolve(!error));
       });
     });
   });
@@ -136,8 +147,9 @@ export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
       if (!text) return;
       const verdict = reviewLabCot(text, Date.now());
       if (!verdict.ok) {
-        const uid = /uid="([^"]{0,80})"/.exec(text)?.[1] ?? "";
-        console.error(`CoT rifiutato (${verdict.reason}) ${uid}`);
+        const hint = verdict.detail ? `: ${verdict.detail}` : "";
+        const uid = /\buid=["']([A-Za-z0-9_.:-]{1,128})["']/.exec(text)?.[1];
+        console.error(`CoT rifiutato (${verdict.reason}${hint})${uid ? ` uid=${uid}` : ""}`);
         return;
       }
       const frame = serverFrame(text);

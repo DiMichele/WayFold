@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { createSocket } from "node:dgram";
 import { connect as connectTcp, createServer as createTcp } from "node:net";
 import { pathToFileURL } from "node:url";
-import { readClientText, serverFrame } from "./cot-sink.mjs";
+import { handleReplay, serverFrame } from "./cot-sink.mjs";
 import { splitNffiTracks, takeNffiDocuments, validateNffi } from "./nffi.ts";
 
 const PORT = 8788;
@@ -76,7 +76,8 @@ export function listenNffiSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
     res.writeHead(404);
     res.end();
   });
-  server.on("upgrade", (req, socket) => {
+  server.on("upgrade", (req, socket, head) => {
+    socket.on("error", () => socket.destroy());
     const origin = req.headers.origin || "";
     const key = req.headers["sec-websocket-key"];
     const path = req.url || "";
@@ -95,25 +96,9 @@ export function listenNffiSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
       live.add(socket);
       const drop = () => live.delete(socket);
       socket.on("close", drop);
-      socket.on("error", drop);
       return;
     }
-    let buffer = Buffer.alloc(0);
-    socket.on("data", (chunk) => {
-      buffer = Buffer.concat([buffer, chunk]);
-      const frame = readClientText(buffer);
-      if (!frame) return;
-      const verdict = frame.error ? { ok: false } : reviewNffi(frame.text);
-      if (!verdict.ok) {
-        socket.write(serverFrame("no"));
-        socket.end();
-        return;
-      }
-      void pushLocal(frame.text).then((ok) => {
-        socket.write(serverFrame(ok ? "ok" : "no"));
-        socket.end();
-      });
-    });
+    handleReplay(socket, head, (text) => reviewNffi(text).ok ? pushLocal(text) : false);
   });
 
   const tcp = createTcp((socket) => {

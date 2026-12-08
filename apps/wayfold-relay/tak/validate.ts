@@ -8,7 +8,7 @@ const CALLSIGN_RE = /^[^\u0000-\u001f\u007f]{1,128}$/;
 const TIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,3})?Z$/;
 const REMARK_RE = /^[^\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]{0,4000}$/;
 const ENTITY_RE = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[\da-fA-F]+);)/;
-const XML_DECL = /^<\?xml version="1\.0"( encoding="[Uu][Tt][Ff]-8")?( standalone="yes")?\?>$/;
+const XML_DECL = /^<\?xml[ \t\r\n]+version[ \t\r\n]*=[ \t\r\n]*(["'])1\.0\1(?:[ \t\r\n]+encoding[ \t\r\n]*=[ \t\r\n]*(["'])[Uu][Tt][Ff]-8\2)?(?:[ \t\r\n]+standalone[ \t\r\n]*=[ \t\r\n]*(["'])(?:yes|no)\3)?[ \t\r\n]*\?>$/;
 
 export interface ValidateOptions {
   now: number;
@@ -18,7 +18,7 @@ export interface ValidateOptions {
 
 export type CotVerdict =
   | { ok: true; event: LabEvent }
-  | { ok: false; reason: string };
+  | { ok: false; reason: string; detail?: string };
 
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
@@ -45,12 +45,16 @@ export function validateCot(xml: string, options: ValidateOptions): CotVerdict {
   let body = xml.trim();
   if (body.startsWith("<?xml")) {
     const end = body.indexOf("?>");
-    if (end < 0) return { ok: false, reason: "xml" };
+    if (end < 0) return { ok: false, reason: "xml", detail: "dichiarazione XML non chiusa" };
     const decl = body.slice(0, end + 2);
-    if (!XML_DECL.test(decl)) return { ok: false, reason: "xml" };
+    if (!XML_DECL.test(decl)) {
+      return { ok: false, reason: "xml", detail: "dichiarazione non compatibile con XML 1.0 UTF-8" };
+    }
     body = body.slice(end + 2).trim();
   }
-  if (body.includes("<?")) return { ok: false, reason: "xml" };
+  if (body.includes("<?")) {
+    return { ok: false, reason: "xml", detail: "istruzione di elaborazione non supportata" };
+  }
   return parseEvent(body, options);
 }
 
@@ -73,13 +77,13 @@ function parseTag(source: string): Tag | null {
   if (close && rest.trim() !== "") return null;
   const attrs: Record<string, string> = {};
   if (!close) {
-    const re = /([_A-Za-z][_A-Za-z0-9-]*)="([^"]*)"/g;
+    const re = /[ \t\r\n]+([_A-Za-z][_A-Za-z0-9-]*)[ \t\r\n]*=[ \t\r\n]*(?:"([^"]*)"|'([^']*)')/g;
     let last = 0;
     for (const match of rest.matchAll(re)) {
       const index = match.index ?? 0;
-      if (rest.slice(last, index).trim() !== "") return null;
+      if (index !== last) return null;
       const key = match[1]!;
-      const raw = match[2]!;
+      const raw = (match[2] ?? match[3])!;
       if (key in attrs || /[<>]/.test(raw) || ENTITY_RE.test(raw)) return null;
       attrs[key] = decodeEntities(raw);
       last = index + match[0].length;
@@ -122,11 +126,11 @@ function num(value: string | undefined, min: number, max: number): number | null
 function parseEvent(body: string, options: ValidateOptions): CotVerdict {
   const event = nextTag(body, 0);
   if (!event || event.text.trim() !== "" || event.tag.close || event.tag.empty || event.tag.name !== "event") {
-    return { ok: false, reason: "event" };
+    return { ok: false, reason: "event", detail: "apertura <event> non valida" };
   }
   const attrs = event.tag.attrs;
   for (const key of ["version", "uid", "type", "time", "start", "stale", "how"]) {
-    if (!attrs[key]) return { ok: false, reason: "event" };
+    if (!attrs[key]) return { ok: false, reason: "event", detail: `attributo ${key} mancante o vuoto` };
   }
   if (attrs.version !== "2.0") return { ok: false, reason: "version" };
   if (!UID_RE.test(attrs.uid ?? "")) return { ok: false, reason: "uid" };
@@ -218,9 +222,11 @@ function parseEvent(body: string, options: ValidateOptions): CotVerdict {
   if (!callsign) callsign = attrs.uid!;
   const tail = nextTag(body, cursor);
   if (!tail || tail.text.trim() !== "" || !tail.tag.close || tail.tag.name !== "event") {
-    return { ok: false, reason: "event" };
+    return { ok: false, reason: "event", detail: "chiusura </event> non valida" };
   }
-  if (body.slice(tail.next).trim() !== "") return { ok: false, reason: "event" };
+  if (body.slice(tail.next).trim() !== "") {
+    return { ok: false, reason: "event", detail: "dati dopo </event>" };
+  }
   return {
     ok: true,
     event: {

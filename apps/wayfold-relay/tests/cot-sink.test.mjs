@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
+import { EventEmitter } from "node:events";
+import { setImmediate } from "node:timers/promises";
 import { syntheticXml } from "../tak/event.ts";
 import { MAX_COT_BYTES } from "../tak/validate.ts";
-import { readClientText, reviewLabCot, serverFrame } from "../tak/cot-sink.mjs";
+import { handleReplay, readClientText, reviewLabCot, serverFrame } from "../tak/cot-sink.mjs";
 
 const NOW = Date.parse("2026-11-28T18:00:00Z");
 
@@ -19,14 +21,87 @@ test("the local sink accepts a real CoT event and still rejects an oversized pay
   assert.match(source, /127\.0\.0\.1:4242|TARGET_HOST = "127\.0\.0\.1"/);
 });
 
-test("a masked websocket text frame round-trips", () => {
-  const payload = Buffer.from("lab");
+function clientText(text) {
+  const payload = Buffer.from(text);
   const mask = Buffer.from([9, 8, 7, 6]);
   const masked = Buffer.from(payload);
   for (let i = 0; i < masked.length; i++) masked[i] ^= mask[i % 4];
-  const frame = Buffer.concat([Buffer.from([0x81, 0x80 | masked.length]), mask, masked]);
+  return Buffer.concat([Buffer.from([0x81, 0x80 | masked.length]), mask, masked]);
+}
+
+test("a masked websocket text frame round-trips", () => {
+  const frame = clientText("lab");
   assert.equal(readClientText(frame).text, "lab");
   assert.equal(readClientText(frame.subarray(0, 3)), null);
+});
+
+class ReplaySocket extends EventEmitter {
+  writable = true;
+  destroyed = false;
+  replies = [];
+
+  end(frame) {
+    assert.ok(this.writable && !this.destroyed);
+    this.replies.push(frame);
+    this.writable = false;
+  }
+}
+
+test("replay reads the upgrade head and delivers only once while a reply is pending", async () => {
+  const socket = new ReplaySocket();
+  const request = clientText("first");
+  const delivered = [];
+  const result = Promise.withResolvers();
+  handleReplay(socket, request.subarray(0, 3), (text) => {
+    delivered.push(text);
+    return result.promise;
+  });
+  socket.emit("data", request.subarray(3));
+  await setImmediate();
+  socket.emit("data", clientText("second"));
+  result.resolve(true);
+  await setImmediate();
+  assert.deepEqual(delivered, ["first"]);
+  assert.deepEqual(socket.replies, [serverFrame("ok")]);
+});
+
+test("replay does not write after a disconnect during delivery", async () => {
+  const socket = new ReplaySocket();
+  const result = Promise.withResolvers();
+  handleReplay(socket, clientText("request"), () => result.promise);
+  await setImmediate();
+  socket.destroyed = true;
+  result.resolve(true);
+  await setImmediate();
+  assert.deepEqual(socket.replies, []);
+});
+
+test("failed replay responds no once", async () => {
+  const socket = new ReplaySocket();
+  handleReplay(socket, clientText("request"), () => Promise.reject(new Error("delivery failed")));
+  await setImmediate();
+  assert.deepEqual(socket.replies, [serverFrame("no")]);
+});
+
+test("a marker can use a UTF-8 declaration with standalone no and single quotes", () => {
+  const marker = syntheticXml(NOW)
+    .replace(/^<\?xml[^?]*\?>/, `<?xml\tversion = '1.0' encoding='utf-8' standalone="no" ?>`)
+    .replace('uid="lab-marker-01"', `uid = 'lab-marker-01'`)
+    .replace('callsign="LAB-MARKER-01"', `callsign = 'LAB-MARKER-01'`);
+  const verdict = reviewLabCot(marker, NOW);
+  assert.equal(verdict.ok, true);
+  assert.equal(verdict.event.uid, "lab-marker-01");
+  assert.equal(verdict.event.callsign, "LAB-MARKER-01");
+  assert.deepEqual(reviewLabCot(marker.replace("utf-8", "utf-16"), NOW), {
+    ok: false,
+    reason: "xml",
+    detail: "dichiarazione non compatibile con XML 1.0 UTF-8",
+  });
+  assert.deepEqual(reviewLabCot(marker.replace("uid = 'lab-marker-01'", ""), NOW), {
+    ok: false,
+    reason: "event",
+    detail: "attributo uid mancante o vuoto",
+  });
 });
 
 test("the live outlet frames full CoT events and measures UTF-8 bytes", () => {
