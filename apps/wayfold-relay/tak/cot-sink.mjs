@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import { createSocket } from "node:dgram";
 import { pathToFileURL } from "node:url";
 import { DEFAULT_ALLOW } from "./allowlist.ts";
-import { validateCot } from "./validate.ts";
+import { validateCot, validateCotBytes } from "./validate.ts";
 
 const PORT = 8787;
 const TARGET_PORT = 4242;
@@ -28,6 +28,34 @@ const ALLOWED_ORIGIN = new Set([
 /** Same CoT validation as the optical receiver. */
 export function reviewLabCot(xml, now = Date.now()) {
   return validateCot(xml, { now, allow: DEFAULT_ALLOW });
+}
+
+/** Preserve the binary header until validation; multicast XML may have trailing NUL padding. */
+export function reviewCotDatagram(bytes, now = Date.now()) {
+  let end = bytes.length;
+  while (end > 0 && bytes[end - 1] === 0) end--;
+  return validateCotBytes(bytes.subarray(0, end), { now, allow: DEFAULT_ALLOW });
+}
+
+export function createCotIntake(publish, logger = console) {
+  let noticedProtobuf = false;
+  return (msg, now = Date.now()) => {
+    const verdict = reviewCotDatagram(msg, now);
+    if (verdict.ok) {
+      publish(verdict.xml.trim());
+    } else if (verdict.reason === "protobuf") {
+      if (!noticedProtobuf) {
+        noticedProtobuf = true;
+        logger.info("CoT: rilevato TAK Protobuf sul multicast; Relay inoltra solo CoT XML.");
+      }
+    } else if (verdict.reason !== "empty") {
+      const hint = verdict.detail ? `: ${verdict.detail}` : "";
+      const uid = verdict.reason === "encoding" || verdict.reason === "size"
+        ? undefined
+        : /\buid\s*=\s*(["'])([A-Za-z0-9_.:-]{1,128})\1/.exec(msg.toString("utf8"))?.[2];
+      logger.error(`CoT rifiutato (${verdict.reason}${hint})${uid ? ` uid=${uid}` : ""}; ${msg.length} byte`);
+    }
+  };
 }
 
 function acceptKey(key) {
@@ -98,6 +126,16 @@ export function handleReplay(socket, head, deliver) {
 export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
   const udp = createSocket("udp4");
   const live = new Set();
+  const intake = createCotIntake((xml) => {
+    const frame = serverFrame(xml);
+    for (const client of live) {
+      try {
+        client.write(frame);
+      } catch {
+        live.delete(client);
+      }
+    }
+  });
   const server = createServer((_req, res) => {
     res.writeHead(404);
     res.end();
@@ -143,25 +181,7 @@ export function listenCotSink({ allowedOrigins = ALLOWED_ORIGIN } = {}) {
     const group = source[0];
     const port = source[1];
     const inbound = createSocket({ type: "udp4", reuseAddr: true });
-    inbound.on("message", (msg) => {
-      const text = msg.toString("utf8").replace(/\0+$/g, "").trim();
-      if (!text) return;
-      const verdict = reviewLabCot(text, Date.now());
-      if (!verdict.ok) {
-        const hint = verdict.detail ? `: ${verdict.detail}` : "";
-        const uid = /\buid\s*=\s*(["'])([A-Za-z0-9_.:-]{1,128})\1/.exec(text)?.[2];
-        console.error(`CoT rifiutato (${verdict.reason}${hint})${uid ? ` uid=${uid}` : ""}; ${msg.length} byte`);
-        return;
-      }
-      const frame = serverFrame(verdict.xml);
-      for (const client of live) {
-        try {
-          client.write(frame);
-        } catch {
-          live.delete(client);
-        }
-      }
-    });
+    inbound.on("message", (msg) => intake(msg));
     inbound.on("error", (error) => {
       console.error(`multicast ${group}:${port} ${error.message}`);
     });

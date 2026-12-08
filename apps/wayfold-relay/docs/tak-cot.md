@@ -17,7 +17,7 @@ Modulo applicativo per eventi CoT sintetici di laboratorio. Non è un tunnel IP.
 
 ## Limiti
 
-- Nessun protobuf e nessun TAK Server. I tipi reali passano; i controlli `t-` no.
+- Nessun TAK Server. Sul multicast, i datagrammi TAK Protobuf sono riconosciuti e saltati, con un solo avviso per avvio del ponte. I marker inoltrati devono essere emessi come CoT XML; i controlli `t-` restano esclusi.
 - WinTAK-CIV 5.8 ascolta il CoT su `0.0.0.0:4242`. Nel suo URI l'host è un gruppo multicast, non l'indirizzo di bind: `udp://127.0.0.1:4242` fallisce con WSA 10049.
 - Il profilo Optical Network porta i marker nei due sensi sullo stesso collegamento: ogni WinTAK riceve quelli dell'altro. Il canale `cot` resta aperto insieme alla navigazione.
 - La misura da schermo a fotocamera non è stata eseguita. Il report di laboratorio è `lab/tak-civ/verification-report.md`.

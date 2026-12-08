@@ -5,7 +5,7 @@ import { EventEmitter } from "node:events";
 import { setImmediate } from "node:timers/promises";
 import { syntheticXml } from "../tak/event.ts";
 import { MAX_COT_BYTES } from "../tak/validate.ts";
-import { handleReplay, readClientText, reviewLabCot, serverFrame } from "../tak/cot-sink.mjs";
+import { createCotIntake, handleReplay, readClientText, reviewCotDatagram, reviewLabCot, serverFrame } from "../tak/cot-sink.mjs";
 
 const NOW = Date.parse("2026-11-28T18:00:00Z");
 
@@ -19,6 +19,39 @@ test("the local sink accepts a real CoT event and still rejects an oversized pay
   const source = readFileSync(new URL("../tak/cot-sink.mjs", import.meta.url), "utf8");
   assert.match(source, /validateCot/);
   assert.match(source, /127\.0\.0\.1:4242|TARGET_HOST = "127\.0\.0\.1"/);
+});
+
+test("multicast validates the datagram before text decoding", () => {
+  const marker = syntheticXml(NOW);
+  const packet = Buffer.from(`\ufeff${marker}\0\0`, "utf8");
+  assert.deepEqual(reviewCotDatagram(packet, NOW), reviewLabCot(marker, NOW));
+
+  const protobuf = Buffer.concat([Buffer.from([0xbf, 0x01, 0xbf, 0x0a]), Buffer.from('<link uid="from-detail"/>')]);
+  assert.deepEqual(reviewCotDatagram(protobuf, NOW), { ok: false, reason: "protobuf" });
+  assert.deepEqual(reviewCotDatagram(Buffer.from([0xff, 0xfe, 0x3c, 0x00]), NOW), { ok: false, reason: "encoding" });
+  assert.deepEqual(reviewCotDatagram(Buffer.alloc(2), NOW), { ok: false, reason: "empty" });
+  assert.equal(reviewCotDatagram(Buffer.from("<event/>"), NOW).reason, "event");
+});
+
+test("mixed multicast publishes XML, logs protobuf once and still reports malformed XML", () => {
+  const info = [];
+  const errors = [];
+  const xml = [];
+  const intake = createCotIntake((message) => xml.push(message), {
+    info: (message) => info.push(message),
+    error: (message) => errors.push(message),
+  });
+  const protobuf = Buffer.from([0xbf, 0x01, 0xbf, 0x0a]);
+  const marker = syntheticXml(NOW);
+  intake(protobuf, NOW);
+  intake(Buffer.from(marker), NOW);
+  intake(protobuf, NOW);
+  intake(Buffer.from("<event/>"), NOW);
+  assert.deepEqual(xml, [marker]);
+  assert.equal(info.length, 1);
+  assert.match(info[0], /TAK Protobuf/);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /apertura <event> non valida/);
 });
 
 function clientText(text) {
